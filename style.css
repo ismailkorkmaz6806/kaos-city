@@ -536,17 +536,89 @@ kbd {
 }
 
 #wanted-stars {
-  margin-top: 6px;
-  font-size: 22px;
-  letter-spacing: 5px;
-  color: #ffd036;
-  text-shadow: 0 0 14px rgba(255, 60, 60, 0.95), 0 0 6px #2288ff;
-  animation: wantedBlink 0.65s infinite alternate;
+  margin-top: 8px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  perspective: 360px;
 }
 
-@keyframes wantedBlink {
-  from { color: #ffd036; text-shadow: 0 0 14px #ff2233; }
-  to { color: #66b8ff; text-shadow: 0 0 16px #2288ff; }
+.star3d {
+  display: inline-block;
+  font-size: 26px;
+  line-height: 1;
+  color: #ffe055;
+  transform-style: preserve-3d;
+  text-shadow:
+    0 1px 0 #d49b1a,
+    0 2px 0 #a8740e,
+    0 3px 0 #7a5206,
+    0 4px 6px rgba(0, 0, 0, 0.75),
+    0 0 14px rgba(255, 60, 60, 0.9);
+  animation: spinStar3D 2.4s ease-in-out infinite, wantedGlow 0.65s infinite alternate;
+}
+
+@keyframes spinStar3D {
+  0%   { transform: rotateY(-28deg) rotateX(10deg) scale(1); }
+  50%  { transform: rotateY(28deg) rotateX(-8deg) scale(1.1); }
+  100% { transform: rotateY(-28deg) rotateX(10deg) scale(1); }
+}
+
+@keyframes wantedGlow {
+  from { filter: drop-shadow(0 0 8px rgba(255, 40, 50, 0.95)); }
+  to   { filter: drop-shadow(0 0 10px rgba(34, 136, 255, 0.95)); }
+}
+
+/* Top-Right Player Health & Energy Bars */
+#player-vitals {
+  margin-top: 8px;
+  margin-left: auto;
+  width: 175px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: rgba(12, 8, 24, 0.72);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.vital-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.vital-label {
+  width: 44px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  text-align: left;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.vital-track {
+  flex: 1;
+  height: 7px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+#player-hp-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #ff3b5c, #32ff8a);
+  transition: width 0.14s ease;
+}
+
+#player-energy-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #ffb830, #38f0ff);
+  transition: width 0.1s linear;
 }
 
 #score-box {

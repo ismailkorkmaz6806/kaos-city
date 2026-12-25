@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { buildWorld } from './world.js?v=37';
+import { buildWorld } from './world.js?v=38';
 import { PlayerCar } from './car.js?v=37';
-import { createTrafficSystem } from './traffic.js?v=37';
+import { createTrafficSystem } from './traffic.js?v=38';
 import { PlayerCharacter } from './player.js?v=37';
 import { CarAudio } from './audio.js?v=32';
-import { GameHUD } from './hud.js?v=35';
+import { GameHUD } from './hud.js?v=38';
 import { FallbackCanvasRenderer } from './fallback2d.js';
 
 // Renderer & Scene (tries WebGL 3D first, falls back cleanly to 2.5D Canvas if GPU/WebGL is disabled)
@@ -181,6 +181,31 @@ function onWorldEvent(type, payload) {
     }
   } else if (type === 'npc_arrested') {
     showActionToast('🚓 Polis kavga eden bir kekoyu yakalayıp Polis Merkezi\'nde hapse attı!', 3.2);
+  } else if (type === 'police_shot') {
+    try { audio.init(); } catch {}
+    audio.playGunshot();
+    // Spawn visible tracer from police pistol toward player + apply damage!
+    if (payload && payload.cop && payload.targetPos) {
+      const start = payload.cop.pos.clone().add(new THREE.Vector3(0, 1.38, 0));
+      const dir = payload.targetPos.clone().add(new THREE.Vector3(0, 1.1, 0)).sub(start).normalize();
+      const tr = new THREE.Mesh(player.bulletGeo, new THREE.MeshBasicMaterial({ color: 0xff5533 }));
+      tr.position.copy(start);
+      tr.lookAt(start.clone().add(dir));
+      scene.add(tr);
+      player.bullets.push({ mesh: tr, vel: dir.multiplyScalar(110), life: 0, maxLife: 0.35 });
+    }
+    if (Math.random() < 0.55) {
+      player.health = Math.max(0, player.health - 6);
+      if (player.health <= 0) {
+        player.health = 100;
+        player.energy = 100;
+        player.wantedLevel = 0;
+        player.money = Math.max(0, player.money - 100);
+        showActionToast('🏥 Polis çatışmasında yaralandın! Hastanede iyileştin (-$100)', 3.2);
+      } else {
+        showActionToast('🔫 Polis sana ateş etti! (-6 CAN)', 1.5);
+      }
+    }
   } else if (type === 'player_arrested') {
     // If arrested while driving slowly, pull player out of car into jail cell!
     if (!isOnFoot) {
@@ -968,7 +993,7 @@ function animate() {
       car.rpm = Math.max(0.08, car.rpm * Math.exp(-4 * dt));
       car.speedKmh = 0;
       car.updateSmoke(dt);
-      traffic.update(dt, player.pos);
+      traffic.update(dt, player.pos, player.wantedLevel);
       audio.update(car);
       hud.update(dt, {
         pos: player.pos,
@@ -976,8 +1001,10 @@ function animate() {
         speedKmh: Math.round(Math.hypot(player.vel.x, player.vel.z) * 3.6),
         gear: player.inJail ? 'HAPİS' : (player.isSwimming ? 'YÜZ' : 'YÜR'),
         rpm: 0,
-        nitro: player.energy,
-        health: player.health,
+        nitro: car.nitro,
+        health: car.health,
+        playerHealth: player.health,
+        playerEnergy: player.energy,
         money: player.money,
         wantedLevel: player.wantedLevel,
         isOnFoot: true,
@@ -1045,9 +1072,12 @@ function animate() {
         lastDriftCashScore = car.totalScore;
       }
       car.money = player.money;
+      car.playerHealth = player.health;
+      car.playerEnergy = player.energy;
       car.wantedLevel = player.wantedLevel;
       car.isOnFoot = false;
-      traffic.update(dt, car.pos);
+      player.updateBullets(dt, world, traffic.cars);
+      traffic.update(dt, car.pos, player.wantedLevel);
       audio.update(car);
       hud.update(dt, car, world, traffic.cars);
       if (interactPrompt) interactPrompt.classList.add('hidden');

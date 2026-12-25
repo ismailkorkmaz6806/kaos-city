@@ -428,7 +428,7 @@ class TrafficCar {
     this.stunTimer = 1.6;
   }
 
-  update(dt, playerPos) {
+  update(dt, playerPos, wantedLevel = 0) {
     if (this.stunTimer > 0) {
       this.stunTimer -= dt;
       this.pos.x += this.vel.x * dt;
@@ -438,13 +438,45 @@ class TrafficCar {
       return;
     }
 
-    // Slow down slightly if player is directly in front
     const dx = playerPos.x - this.pos.x;
     const dz = playerPos.z - this.pos.z;
-    const dist = Math.hypot(dx, dz);
+    const dist = Math.hypot(dx, dz) || 1;
+
+    // ACTIVE POLICE CRUISER PURSUIT when player has Wanted Stars (1★..5★)!
+    if (this.vehicleType === 'police' && wantedLevel > 0) {
+      const desiredHeading = Math.atan2(dx, dz);
+      let diff = desiredHeading - this.heading;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      this.heading += THREE.MathUtils.clamp(diff, -2.4 * dt, 2.4 * dt);
+
+      const fwdX = Math.sin(this.heading);
+      const fwdZ = Math.cos(this.heading);
+      const chaseSpeed = dist < 8.5 ? 6.0 : (19 + wantedLevel * 3.4);
+      this.speed += (chaseSpeed - this.speed) * Math.min(1, 3.5 * dt);
+
+      this.vel.set(fwdX * this.speed, 0, fwdZ * this.speed);
+      this.pos.x = THREE.MathUtils.clamp(this.pos.x + this.vel.x * dt, -280, 295);
+      this.pos.z = THREE.MathUtils.clamp(this.pos.z + this.vel.z * dt, -280, 280);
+      this.group.position.copy(this.pos);
+      this.group.rotation.y = this.heading;
+
+      if (this.wheels.length > 0) {
+        const spin = (this.speed / 0.36) * dt;
+        for (const w of this.wheels) w.rotation.x += spin;
+      }
+      if (this.sirenRedMat && this.sirenBlueMat) {
+        const flash = Math.floor(performance.now() / 130) % 2 === 0;
+        this.sirenRedMat.emissiveIntensity = flash ? 5.0 : 0.2;
+        this.sirenBlueMat.emissiveIntensity = flash ? 0.2 : 5.0;
+      }
+      return;
+    }
+
+    // Normal road traffic flow
     const fwdX = Math.sin(this.heading);
     const fwdZ = Math.cos(this.heading);
-    const dot = (dx * fwdX + dz * fwdZ) / (dist || 1);
+    const dot = (dx * fwdX + dz * fwdZ) / dist;
 
     const targetSpeed = dist < 16 && dot > 0.75 ? 0 : this.baseSpeed;
     this.speed += (targetSpeed - this.speed) * Math.min(1, 4 * dt);
@@ -513,9 +545,9 @@ export function createTrafficSystem(scene, roadCoords, count = 23) {
 
   return {
     cars,
-    update(dt, playerPos) {
+    update(dt, playerPos, wantedLevel = 0) {
       for (const c of cars) {
-        c.update(dt, playerPos);
+        c.update(dt, playerPos, wantedLevel);
       }
     },
   };

@@ -1017,57 +1017,7 @@ export function buildWorld(scene) {
     }
   }
 
-  // GTA-style Stunt Ramps!
-  const rampSpecs = [
-    { x: 270, z: -45, dirX: 0, dirZ: -1, width: 10, length: 18, height: 4.5 },  // Ocean Drive Northbound
-    { x: 0, z: 45, dirX: 0, dirZ: 1, width: 10, length: 18, height: 4.2 },      // Central Boulevard
-    { x: 45, z: 0, dirX: 1, dirZ: 0, width: 10, length: 18, height: 4.5 },      // Toward Ocean Drive
-    { x: -90, z: -135, dirX: 0, dirZ: 1, width: 10, length: 18, height: 4.8 },  // Downtown jump
-  ];
-
-  const rampMat = new THREE.MeshStandardMaterial({
-    color: 0xffbe3b,
-    roughness: 0.45,
-    metalness: 0.2,
-  });
-  const rampStripeMat = new THREE.MeshStandardMaterial({
-    color: 0xff2ea6,
-    emissive: 0xff2ea6,
-    emissiveIntensity: 1.4,
-  });
-  neonMaterials.push(rampStripeMat);
-
-  for (const r of rampSpecs) {
-    const shape = new THREE.Shape();
-    shape.moveTo(0, 0);
-    shape.lineTo(r.length, 0);
-    shape.lineTo(r.length, r.height);
-    shape.closePath();
-
-    const geo = new THREE.ExtrudeGeometry(shape, { depth: r.width, bevelEnabled: false });
-    geo.translate(-r.length / 2, 0, -r.width / 2);
-
-    const mesh = new THREE.Mesh(geo, rampMat);
-    const angle = Math.atan2(-r.dirZ, r.dirX);
-    mesh.rotation.y = angle;
-    mesh.position.set(r.x, 0.03, r.z);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    scene.add(mesh);
-
-    // Neon edge strips so ramps are easy to spot
-    const stripGeo = new THREE.BoxGeometry(r.length, 0.3, 0.35);
-    const strip = new THREE.Mesh(stripGeo, rampStripeMat);
-    strip.position.set(0, r.height * 0.52, r.width / 2 + 0.1);
-    strip.rotation.z = Math.atan2(r.height, r.length);
-    mesh.add(strip);
-
-    const strip2 = strip.clone();
-    strip2.position.z = -r.width / 2 - 0.1;
-    mesh.add(strip2);
-
-    ramps.push({ ...r, angle });
-  }
+  // Stunt ramps removed per user request (ramps array stays empty for clean city roads)
 
   // Lighting setup (dynamic by Time of Day)
   const hemiLight = new THREE.HemisphereLight(0xff99cc, 0x26173d, 0.85);
@@ -1443,6 +1393,11 @@ export function buildWorld(scene) {
         continue;
       }
       if (cop.arrestCooldown > 0) cop.arrestCooldown -= 0.016;
+      if (cop.fireCooldown > 0) cop.fireCooldown -= 0.016;
+      if (cop.flashTimer > 0) {
+        cop.flashTimer -= 0.016;
+        if (cop.flashTimer <= 0 && cop.muzzleFlash) cop.muzzleFlash.visible = false;
+      }
       if (cop.hitFlash > 0) {
         cop.hitFlash -= 0.016;
         cop.group.rotation.x = -0.22 * Math.min(1, cop.hitFlash * 4);
@@ -1454,10 +1409,9 @@ export function buildWorld(scene) {
       const pCanBeArrested = wanted > 0 && playerRef && !playerRef.inJail && !(playerRef.active && playerRef.isSwimming);
       const distPlayer = pCanBeArrested ? Math.hypot(targetPos.x - cop.pos.x, targetPos.z - cop.pos.z) : 999;
 
-      // Priority 1: Wanted Player Chase & Reinforcements!
+      // Priority 1: Wanted Player Chase, Police Gunfire (2★+) & Arrest!
       if (pCanBeArrested && activeChasers < maxChasers) {
         activeChasers++;
-        // Reinforce nearby if cop is too far away at 2★+ so more police visibly swarm you!
         if (wanted >= 2 && distPlayer > 68) {
           const ang = (idx * 1.37) % (Math.PI * 2);
           cop.pos.set(
@@ -1471,6 +1425,17 @@ export function buildWorld(scene) {
         const dz = targetPos.z - cop.pos.z;
         const dNow = Math.hypot(dx, dz) || 1;
         cop.group.rotation.y = Math.atan2(dx, dz);
+        if (cop.gunMesh) cop.gunMesh.visible = true;
+
+        // Shoot at wanted player when at medium range (2★+ or any armed chase!)
+        if (wanted >= 2 && dNow > 4.5 && dNow < 26 && cop.fireCooldown <= 0) {
+          cop.fireCooldown = Math.max(0.85, 2.1 - wanted * 0.22);
+          cop.flashTimer = 0.08;
+          if (cop.muzzleFlash) cop.muzzleFlash.visible = true;
+          cop.armR.rotation.x = -1.62;
+          if (onWorldEvent) onWorldEvent('police_shot', { cop, targetPos });
+        }
+
         const arrestDist = playerRef.active ? 1.85 : 3.2;
         if (dNow > arrestDist) {
           const chaseSpd = (4.3 + wanted * 0.42) * 0.016;
@@ -1479,12 +1444,15 @@ export function buildWorld(scene) {
           cop.group.position.copy(cop.pos);
           const sw = Math.sin(time * 13 + cop.phase) * 0.68;
           cop.legL.rotation.x = sw; cop.legR.rotation.x = -sw;
-          cop.armL.rotation.x = -sw * 0.8; cop.armR.rotation.x = -1.25;
+          cop.armL.rotation.x = -sw * 0.8;
+          cop.armR.rotation.x = wanted >= 2 ? -1.52 : -1.25;
         } else if (cop.arrestCooldown <= 0) {
           cop.arrestCooldown = 6.0;
           if (onWorldEvent) onWorldEvent('player_arrested', policeStationInfo);
         }
         continue;
+      } else if (cop.gunMesh) {
+        cop.gunMesh.visible = false;
       }
 
       // Priority 2: Intervene & arrest brawling keko/criminal NPCs -> throw them in Police Station Jail!
@@ -3062,11 +3030,28 @@ function createPoliceOfficer(x, z, idx, rand) {
   const armR = new THREE.Group();
   armR.position.set(-0.29, 1.40, 0);
   armR.add(new THREE.Mesh(armGeo, navyMat));
-  // Police Baton in right hand!
-  const baton = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.42, 6), batonMat);
-  baton.rotation.x = Math.PI / 2;
-  baton.position.set(0, -0.48, 0.16);
-  armR.add(baton);
+  // Police Service Pistol + Muzzle Flash in right hand!
+  const gunMesh = new THREE.Group();
+  const gGrip = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.12, 0.065), batonMat);
+  gGrip.position.set(0, -0.03, 0);
+  gunMesh.add(gGrip);
+  const gSlide = new THREE.Mesh(
+    new THREE.BoxGeometry(0.048, 0.06, 0.25),
+    new THREE.MeshStandardMaterial({ color: 0x2a303c, metalness: 0.8, roughness: 0.25 })
+  );
+  gSlide.position.set(0, 0.04, 0.09);
+  gunMesh.add(gSlide);
+  const muzzleFlash = new THREE.Mesh(
+    new THREE.SphereGeometry(0.11, 6, 6),
+    new THREE.MeshBasicMaterial({ color: 0xffd24d, transparent: true, opacity: 0.95 })
+  );
+  muzzleFlash.position.set(0, 0.04, 0.26);
+  muzzleFlash.visible = false;
+  gunMesh.add(muzzleFlash);
+  gunMesh.position.set(0, -0.50, 0.02);
+  gunMesh.rotation.x = Math.PI / 2;
+  gunMesh.visible = false;
+  armR.add(gunMesh);
   group.add(armR);
 
   const legGeo = new THREE.CylinderGeometry(0.075, 0.06, 0.76, 6);
@@ -3083,10 +3068,12 @@ function createPoliceOfficer(x, z, idx, rand) {
   group.position.copy(pos);
 
   return {
-    group, armL, armR, legL, legR,
+    group, armL, armR, legL, legR, gunMesh, muzzleFlash,
     pos, homeX: x, homeZ: z, baseY,
     phase: rand() * Math.PI * 2,
     arrestCooldown: 0,
+    fireCooldown: 0,
+    flashTimer: 0,
     hp: 100,
     dead: false,
     respawnTimer: 0,

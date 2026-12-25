@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LEONIDA DRIVE — GTA 6 Tarzı 3D Araba Sürme</title>
-  <link rel="stylesheet" href="style.css?v=35" />
+  <link rel="stylesheet" href="style.css?v=38" />
   <script type="importmap">
     {
       "imports": {
@@ -160,7 +160,17 @@
       <div id="money-box">
         <span id="money-value">$500</span>
       </div>
-      <div id="wanted-stars" class="hidden">★</div>
+      <div id="wanted-stars" class="hidden"></div>
+      <div id="player-vitals">
+        <div class="vital-row">
+          <span class="vital-label">CAN</span>
+          <div class="vital-track"><div id="player-hp-fill"></div></div>
+        </div>
+        <div class="vital-row">
+          <span class="vital-label">ENERJİ</span>
+          <div class="vital-track"><div id="player-energy-fill"></div></div>
+        </div>
+      </div>
       <div id="score-box">
         <span class="score-label">DRİFT PUANI</span>
         <span id="total-score">0</span>
@@ -233,6 +243,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=37"></script>
+  <script type="module" src="js/main.js?v=38"></script>
 </body>
 </html>
