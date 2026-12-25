@@ -537,7 +537,43 @@ export class PlayerCharacter {
 
   addWanted(delta = 1) {
     this.wantedLevel = Math.min(5, this.wantedLevel + delta);
-    this.wantedTimer = 22.0;
+    this.wantedTimer = 0; // Reset evasion progress whenever a new crime is committed
+  }
+
+  /**
+   * True GTA Police Evasion System (works both on foot AND while driving!):
+   * Stay >42m away from all police officers & police cruisers for 10s -> lose 1 star!
+   */
+  updateWantedEvasion(dt, activePos, world, trafficCars, onEvadeEvent) {
+    if (this.wantedLevel <= 0 || this.inJail) return;
+
+    let minPoliceDist = Infinity;
+    if (world && world.policeNPCs) {
+      for (const cop of world.policeNPCs) {
+        if (cop.dead) continue;
+        const d = Math.hypot(activePos.x - cop.pos.x, activePos.z - cop.pos.z);
+        if (d < minPoliceDist) minPoliceDist = d;
+      }
+    }
+    if (trafficCars) {
+      for (const tc of trafficCars) {
+        if (tc.vehicleType !== 'police') continue;
+        const d = Math.hypot(activePos.x - tc.pos.x, activePos.z - tc.pos.z);
+        if (d < minPoliceDist) minPoliceDist = d;
+      }
+    }
+
+    if (minPoliceDist >= 42) {
+      this.wantedTimer += dt;
+      if (this.wantedTimer >= 10.0) {
+        this.wantedTimer = 0;
+        this.wantedLevel = Math.max(0, this.wantedLevel - 1);
+        if (onEvadeEvent) onEvadeEvent(this.wantedLevel);
+      }
+    } else {
+      // Police still have eyes on you — evasion timer resets!
+      this.wantedTimer = Math.max(0, this.wantedTimer - dt * 1.5);
+    }
   }
 
   sendToJail(policeStationInfo) {
@@ -898,15 +934,6 @@ export class PlayerCharacter {
     this.updateSmokeParticles(dt);
     this.updateBullets(dt, world, trafficCars);
     if (!this.active) return;
-
-    // Wanted level decay when evading police
-    if (this.wantedLevel > 0) {
-      this.wantedTimer -= dt;
-      if (this.wantedTimer <= 0) {
-        this.wantedLevel = Math.max(0, this.wantedLevel - 1);
-        this.wantedTimer = this.wantedLevel > 0 ? 14.0 : 0;
-      }
-    }
 
     // Serving short jail sentence inside Police Station cell
     if (this.inJail) {

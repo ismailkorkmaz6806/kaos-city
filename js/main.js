@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { buildWorld } from './world.js?v=38';
-import { PlayerCar } from './car.js?v=37';
+import { buildWorld } from './world.js?v=39';
+import { PlayerCar } from './car.js?v=39';
 import { createTrafficSystem } from './traffic.js?v=38';
-import { PlayerCharacter } from './player.js?v=37';
+import { PlayerCharacter } from './player.js?v=39';
 import { CarAudio } from './audio.js?v=32';
 import { GameHUD } from './hud.js?v=38';
 import { FallbackCanvasRenderer } from './fallback2d.js';
@@ -1058,10 +1058,37 @@ function animate() {
         }
       }
       world.update(elapsed, player.pos, player, onWorldEvent);
+      player.updateWantedEvasion(dt, player.pos, world, traffic.cars, (remainingStars) => {
+        showActionToast(
+          remainingStars === 0
+            ? '✅ Polislerden kaçtın! Aranma seviyesi temizlendi!'
+            : `⭐ Polislerden uzaklaşıyorsun... (Kalan: ${'★'.repeat(remainingStars)})`,
+          2.6
+        );
+      });
     } else {
-      car.update(dt, input, world, traffic.cars, (npc, isCop) => {
+      car.update(dt, input, world, traffic.cars, (npc, isCop, fatal) => {
         player.addWanted(isCop ? 2 : 1);
-        showActionToast(isCop ? '🚨 Polise çarptın! (★★)' : '💥 Yayaya çarptın, savruldu! (★)', 2.0);
+        if (fatal) {
+          const reward = !isCop ? (npc.isKeko ? 120 : 60) : 0;
+          if (reward > 0) player.money += reward;
+          showActionToast(
+            isCop
+              ? `🚨 Polise sert çarptın! (${'★'.repeat(player.wantedLevel)})`
+              : `💥 Sert çarpma! Yaya öldü (+$${reward} • ${'★'.repeat(player.wantedLevel)})`,
+            2.2
+          );
+        } else {
+          showActionToast(isCop ? '🚨 Polise çarptın!' : '💥 Yayaya çarptın, savruldu!', 1.8);
+        }
+      });
+      player.updateWantedEvasion(dt, car.pos, world, traffic.cars, (remainingStars) => {
+        showActionToast(
+          remainingStars === 0
+            ? '✅ Polislerden kaçtın! Aranma seviyesi temizlendi!'
+            : `⭐ Polislerden uzaklaşıyorsun... (Kalan: ${'★'.repeat(remainingStars)})`,
+          2.6
+        );
       });
       if (actionToastTimer > 0) {
         actionToastTimer -= dt;

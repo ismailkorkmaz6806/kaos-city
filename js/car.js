@@ -1279,15 +1279,19 @@ export class PlayerCar {
           const nz = dz / (dist || 0.01);
           const launchSpd = Math.max(7.5, carSpd * 1.15);
           const upSpd = Math.min(11.5, 4.2 + carSpd * 0.25);
+          // Hard impacts deal lethal damage so high-speed hits actually kill pedestrians/cops!
+          const dmg = carSpd >= 15 ? 120 : Math.round(25 + carSpd * 6.2);
+          npc.hp = Math.max(0, (npc.hp ?? 80) - dmg);
+          const fatal = npc.hp <= 0;
           world.launchNPC(
             npc,
             this.vel.x * 0.75 + nx * launchSpd * 0.65,
             upSpd,
             this.vel.z * 0.75 + nz * launchSpd * 0.65,
-            2.6
+            fatal ? 1.5 : 2.3
           );
           this.collisionImpact = Math.max(this.collisionImpact, Math.min(18, 8 + carSpd * 0.35));
-          if (onNpcHit) onNpcHit(npc, isCop);
+          if (onNpcHit) onNpcHit(npc, isCop, fatal);
         }
       }
     };

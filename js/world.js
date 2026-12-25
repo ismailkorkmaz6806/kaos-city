@@ -1201,8 +1201,15 @@ export function buildWorld(scene) {
           n.group.position.copy(n.pos);
         }
         if (n.ragdollTimer <= 0) {
-          n.bodyRoot.rotation.set(0, 0, 0);
-          n.bodyRoot.position.set(0, 0, 0);
+          if (n.hp <= 0) {
+            n.dead = true;
+            n.respawnTimer = 18.0;
+            n.bodyRoot.rotation.set(Math.PI / 2, 0, 0);
+            n.bodyRoot.position.set(0, 0.18, 0);
+          } else {
+            n.bodyRoot.rotation.set(0, 0, 0);
+            n.bodyRoot.position.set(0, 0, 0);
+          }
           n.pos.y = n.baseY;
           n.group.position.copy(n.pos);
         }
@@ -1386,7 +1393,13 @@ export function buildWorld(scene) {
           cop.group.position.copy(cop.pos);
         }
         if (cop.ragdollTimer <= 0) {
-          cop.group.rotation.x = 0;
+          if (cop.hp <= 0) {
+            cop.dead = true;
+            cop.respawnTimer = 18.0;
+            cop.group.rotation.x = Math.PI / 2;
+          } else {
+            cop.group.rotation.x = 0;
+          }
           cop.pos.y = cop.baseY;
           cop.group.position.copy(cop.pos);
         }
