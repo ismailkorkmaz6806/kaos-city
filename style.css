@@ -535,6 +535,20 @@ kbd {
   text-shadow: 0 0 12px rgba(68, 232, 120, 0.55);
 }
 
+#wanted-stars {
+  margin-top: 6px;
+  font-size: 22px;
+  letter-spacing: 5px;
+  color: #ffd036;
+  text-shadow: 0 0 14px rgba(255, 60, 60, 0.95), 0 0 6px #2288ff;
+  animation: wantedBlink 0.65s infinite alternate;
+}
+
+@keyframes wantedBlink {
+  from { color: #ffd036; text-shadow: 0 0 14px #ff2233; }
+  to { color: #66b8ff; text-shadow: 0 0 16px #2288ff; }
+}
+
 #score-box {
   margin-top: 10px;
   display: inline-flex;

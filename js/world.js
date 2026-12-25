@@ -659,8 +659,9 @@ export function buildWorld(scene) {
     return m;
   });
 
-  // Populate city blocks between roads with raised curbs, enterable furnished houses, Art Deco hotels, and skyscrapers
+  // Populate city blocks between roads with raised curbs, enterable furnished houses, Police Station, Art Deco hotels, and skyscrapers
   const interactables = [];
+  let policeStationInfo = { jailPos: new THREE.Vector3(128, 0.32, 128), exitPos: new THREE.Vector3(154, 0.24, 135) };
   const curbSize = step - roadWidth - 1.4;
   const curbGeo = new THREE.BoxGeometry(curbSize, 0.22, curbSize);
   const hipRoofGeo = new THREE.ConeGeometry(0.72, 1.0, 4);
@@ -692,8 +693,18 @@ export function buildWorld(scene) {
             const palm = createPalmTree(centerX + ox, centerZ + oz);
             scene.add(palm);
             palmTrees.push(palm);
+            colliders.push({ minX: centerX + ox - 0.55, maxX: centerX + ox + 0.55, minZ: centerZ + oz - 0.55, maxZ: centerZ + oz + 0.55, type: 'palm' });
           }
         }
+        continue;
+      }
+
+      // Dedicated LCPD POLICE STATION & JAIL CELL block right near Ocean Drive (gx=1, gz=1 -> center 135, 135)!
+      if (gx === 1 && gz === 1) {
+        const pd = createPoliceStation(centerX, centerZ, colliders);
+        scene.add(pd.group);
+        mapBuildings.push({ x: centerX, z: centerZ, w: 30, d: 24, isOceanDrive: false, isDowntown: false, isPoliceStation: true, isEnterable: true });
+        policeStationInfo = pd;
         continue;
       }
 
@@ -801,18 +812,20 @@ export function buildWorld(scene) {
     }
   }
 
-  // Palm trees lining Ocean Drive & the Beach!
+  // Palm trees lining Ocean Drive & the Beach (with solid trunk colliders!)
   for (let z = -280; z <= 280; z += 26) {
-    // East edge of Ocean Drive road (x = gridHalf * step = 270)
     const palm1 = createPalmTree(286, z);
     scene.add(palm1);
     palmTrees.push(palm1);
+    colliders.push({ minX: 286 - 0.55, maxX: 286 + 0.55, minZ: z - 0.55, maxZ: z + 0.55, type: 'palm' });
 
-    // Along the sandy beach
     if (Math.abs(z % 52) < 26) {
-      const palm2 = createPalmTree(314 + (rand() - 0.5) * 16, z + 8);
+      const px = 314 + (rand() - 0.5) * 16;
+      const pz = z + 8;
+      const palm2 = createPalmTree(px, pz);
       scene.add(palm2);
       palmTrees.push(palm2);
+      colliders.push({ minX: px - 0.55, maxX: px + 0.55, minZ: pz - 0.55, maxZ: pz + 0.55, type: 'palm' });
     }
   }
 
@@ -822,7 +835,7 @@ export function buildWorld(scene) {
   for (let z = -230; z <= 230; z += 38) {
     const bx = 328 + (rand() - 0.5) * 14;
     const colHex = umbrellaColors[Math.floor(rand() * umbrellaColors.length)];
-    const resortSet = createBeachResortSet(bx, z, colHex, rand, interactables);
+    const resortSet = createBeachResortSet(bx, z, colHex, rand, interactables, colliders);
     scene.add(resortSet);
   }
 
@@ -847,7 +860,7 @@ export function buildWorld(scene) {
     { x: -78.5, z: 28,  rotY: -Math.PI / 2 },  // Downtown
   ];
   for (const bs of busStopSpecs) {
-    scene.add(createBusStop(bs.x, bs.z, bs.rotY, rand));
+    scene.add(createBusStop(bs.x, bs.z, bs.rotY, rand, colliders));
   }
 
   // === WORKING TRAFFIC LIGHTS AT MAJOR INTERSECTIONS ===
@@ -865,10 +878,10 @@ export function buildWorld(scene) {
     trafficLights.push(tl);
   }
 
-  // === MARKED PARKING LOTS (WITH 'P' SIGN & PARKED CARS + FREE SPOTS) ===
-  scene.add(createParkingLot(290, 178, 12, 34, rand));  // Ocean Drive Beachfront Parking!
-  scene.add(createParkingLot(290, -145, 12, 34, rand)); // North Beach Parking!
-  scene.add(createParkingLot(45, 22, 26, 12, rand));    // Palm Plaza Parking!
+  // === MARKED PARKING LOTS (WITH 'P' SIGN & SOLID PARKED CARS + FREE SPOTS) ===
+  scene.add(createParkingLot(290, 178, 12, 34, rand, colliders));  // Ocean Drive Beachfront Parking!
+  scene.add(createParkingLot(290, -145, 12, 34, rand, colliders)); // North Beach Parking!
+  scene.add(createParkingLot(45, 22, 26, 12, rand, colliders));    // Palm Plaza Parking!
 
   // === LIVING ANIMALS: SEAGULLS, PARROTS, BUDGIES, DOGS, CATS & PET FOOD BOWLS ===
   const birds = [];
@@ -930,28 +943,43 @@ export function buildWorld(scene) {
     scene.add(bowl);
   }
 
-  // === STREET NPCS: BALD KEKO NPCS & NORMAL CITIZENS (WHO ARGUE & BRAWL + CAN BE SHOT!) ===
+  // === STREET NPCS: 8 BALD KEKOS + 18 RANDOM CITIZENS + 6 POLICE OFFICERS ===
   const streetNPCs = [];
-  // 6 Bald Keko NPCs (placed in pairs/near citizens along Ocean Drive, Park & Midtown so brawls happen right in front of you!)
   const kekoSpots = [
     [283, 144], [283.5, 148],   // Right near spawn on Ocean Drive sidewalk!
     [283, 86],  [283.5, 90],    // Ocean Drive Mid
     [48, 42],   [51, 45],       // Palm Plaza Park
+    [168, 132], [171, 136],     // Near Police Station!
   ];
   for (let i = 0; i < kekoSpots.length; i++) {
     const npc = createStreetNPC(kekoSpots[i][0], kekoSpots[i][1], true, i, rand);
     scene.add(npc.group);
     streetNPCs.push(npc);
   }
-  // 8 Normal Citizens walking sidewalks & boardwalk
   const citizenSpots = [
-    [284, 136], [284, 110], [284, 58], [284, -10],
-    [258, 145], [40, 54], [193, 124], [305, 128],
+    [284, 136], [284, 118], [284, 98], [284, 72], [284, 42], [284, 12], [284, -22], [284, -64],
+    [258, 145], [258, 105], [258, 52], [40, 54], [54, 34], [193, 124], [193, 68], [305, 128], [308, 48], [156, 148],
   ];
   for (let i = 0; i < citizenSpots.length; i++) {
     const npc = createStreetNPC(citizenSpots[i][0], citizenSpots[i][1], false, i, rand);
     scene.add(npc.group);
     streetNPCs.push(npc);
+  }
+
+  // 6 Uniformed Police Officers patrolling & intervening in street fights / chasing wanted player!
+  const policeNPCs = [];
+  const policeSpots = [
+    [283, 160],  // Ocean Drive patrol near spawn
+    [283, 74],   // Ocean Drive Mid patrol
+    [154, 135],  // Police Station entrance guard
+    [154, 146],  // Police Station patrol
+    [44, 38],    // Palm Plaza patrol
+    [192, 134],  // Midtown patrol
+  ];
+  for (let i = 0; i < policeSpots.length; i++) {
+    const cop = createPoliceOfficer(policeSpots[i][0], policeSpots[i][1], i, rand);
+    scene.add(cop.group);
+    policeNPCs.push(cop);
   }
 
   // Street lamps along major boulevards
@@ -1100,7 +1128,7 @@ export function buildWorld(scene) {
 
   setTimeOfDay('sunset');
 
-  function update(time, carPos) {
+  function update(time, carPos, playerRef = null, onWorldEvent = null) {
     // Keep shadow frustum centered near player car
     dirLight.target.position.set(carPos.x, 0, carPos.z);
     dirLight.position.set(carPos.x + 140, 120, carPos.z - 90);
@@ -1180,7 +1208,7 @@ export function buildWorld(scene) {
       a.tail.rotation.z = Math.sin(time * a.tailFreq + a.phase) * 0.45;
     }
 
-    // Animate Street NPCs (Bald Kekos & Citizens — roaming, picking fights & brawling!)
+    // Animate Street NPCs (Bald Kekos & Citizens — roaming, brawling, punching player & serving jail time!)
     for (let i = 0; i < streetNPCs.length; i++) {
       const n = streetNPCs[i];
       if (n.dead) {
@@ -1189,10 +1217,34 @@ export function buildWorld(scene) {
         n.bodyRoot.position.y += (0.18 - n.bodyRoot.position.y) * 0.16;
         if (n.respawnTimer <= 0) {
           n.dead = false;
+          n.aggroPlayer = false;
+          n.arrested = false;
           n.hp = n.maxHp;
           n.bodyRoot.rotation.x = 0;
           n.bodyRoot.position.y = 0;
           n.pos.set(n.homeX, n.baseY, n.homeZ);
+          n.group.position.copy(n.pos);
+        }
+        continue;
+      }
+
+      // Arrested criminals pace inside the Police Station Jail Cell behind iron bars!
+      if (n.arrested) {
+        n.jailTimer -= 0.016;
+        const j = policeStationInfo.jailPos;
+        const paceX = j.x + Math.sin(time * 0.9 + n.phase) * 2.2;
+        const paceZ = j.z + Math.cos(time * 0.6 + n.phase) * 1.4;
+        n.pos.set(paceX, j.y, paceZ);
+        n.group.position.copy(n.pos);
+        n.group.rotation.y = Math.atan2(Math.cos(time * 0.9 + n.phase), -Math.sin(time * 0.6 + n.phase));
+        const sw = Math.sin(time * 4.5 + n.phase) * 0.35;
+        n.legL.rotation.x = sw; n.legR.rotation.x = -sw;
+        n.armL.rotation.x = -sw * 0.5; n.armR.rotation.x = sw * 0.5;
+        if (n.jailTimer <= 0) {
+          n.arrested = false;
+          n.fighting = false;
+          n.aggroPlayer = false;
+          n.pos.set(policeStationInfo.exitPos.x + (i % 3), policeStationInfo.exitPos.y, policeStationInfo.exitPos.z);
           n.group.position.copy(n.pos);
         }
         continue;
@@ -1204,14 +1256,53 @@ export function buildWorld(scene) {
       } else {
         n.bodyRoot.rotation.x *= 0.85;
       }
+      if (n.punchCooldown > 0) n.punchCooldown -= 0.016;
 
-      // Find nearest living rival for brawling (kekos pick fights with anyone nearby; citizens fight back!)
+      // Check if aggroed on player (either hit by player OR bald keko gets close to player!)
+      const pActive = playerRef && playerRef.active && !playerRef.isSwimming && !playerRef.inJail;
+      const distToPlayer = pActive ? Math.hypot(playerRef.pos.x - n.pos.x, playerRef.pos.z - n.pos.z) : 999;
+      if (pActive && n.isKeko && distToPlayer < 4.5) {
+        n.aggroPlayer = true;
+      }
+      if (n.aggroPlayer && distToPlayer > 22) {
+        n.aggroPlayer = false;
+      }
+
+      if (pActive && n.aggroPlayer) {
+        n.fighting = true;
+        const dx = playerRef.pos.x - n.pos.x;
+        const dz = playerRef.pos.z - n.pos.z;
+        n.heading = Math.atan2(dx, dz);
+        n.group.rotation.y = n.heading;
+        if (distToPlayer > 1.45) {
+          const spd = 3.2 * 0.016;
+          n.pos.x += (dx / distToPlayer) * spd;
+          n.pos.z += (dz / distToPlayer) * spd;
+          n.group.position.copy(n.pos);
+          const sw = Math.sin(time * 10 + n.phase) * 0.58;
+          n.legL.rotation.x = sw; n.legR.rotation.x = -sw;
+          n.armL.rotation.x = -0.7 + sw * 0.4; n.armR.rotation.x = -0.7 - sw * 0.4;
+        } else {
+          // Throw real punches at the player!
+          const punch = Math.sin(time * 12.0 + n.phase);
+          n.armR.rotation.x = -1.55 + Math.max(0, punch) * -0.55;
+          n.armL.rotation.x = -1.55 + Math.max(0, -punch) * -0.55;
+          n.legL.rotation.x = 0.2; n.legR.rotation.x = -0.2;
+          if (n.punchCooldown <= 0 && !playerRef.sitState) {
+            n.punchCooldown = 1.15;
+            if (onWorldEvent) onWorldEvent('player_punched', n);
+          }
+        }
+        continue;
+      }
+
+      // Otherwise look for a nearby street rival to brawl with!
       let rival = null;
       let rivalDist = 6.5;
       for (let j = 0; j < streetNPCs.length; j++) {
         if (i === j) continue;
         const other = streetNPCs[j];
-        if (other.dead) continue;
+        if (other.dead || other.arrested) continue;
         if (!n.isKeko && !other.isKeko && !n.fighting) continue;
         const d = Math.hypot(other.pos.x - n.pos.x, other.pos.z - n.pos.z);
         if (d < rivalDist) {
@@ -1227,27 +1318,19 @@ export function buildWorld(scene) {
         n.heading = Math.atan2(dx, dz);
         n.group.rotation.y = n.heading;
         if (rivalDist > 1.35) {
-          // Walk aggressively toward rival
           const spd = 2.4 * 0.016;
           n.pos.x += (dx / rivalDist) * spd;
           n.pos.z += (dz / rivalDist) * spd;
           n.group.position.copy(n.pos);
           const sw = Math.sin(time * 9 + n.phase) * 0.55;
-          n.legL.rotation.x = sw;
-          n.legR.rotation.x = -sw;
-          n.armL.rotation.x = -0.6 + sw * 0.4;
-          n.armR.rotation.x = -0.6 - sw * 0.4;
+          n.legL.rotation.x = sw; n.legR.rotation.x = -sw;
+          n.armL.rotation.x = -0.6 + sw * 0.4; n.armR.rotation.x = -0.6 - sw * 0.4;
         } else {
-          // Throw punches!
           const punch = Math.sin(time * 11.5 + n.phase);
           n.armR.rotation.x = -1.45 + Math.max(0, punch) * -0.55;
           n.armL.rotation.x = -1.45 + Math.max(0, -punch) * -0.55;
-          n.legL.rotation.x = 0.18;
-          n.legR.rotation.x = -0.18;
-          // Occasional shove/hit stagger so the brawl feels alive
-          if (Math.sin(time * 4.2 + n.phase) > 0.97) {
-            rival.hitFlash = 0.25;
-          }
+          n.legL.rotation.x = 0.18; n.legR.rotation.x = -0.18;
+          if (Math.sin(time * 4.2 + n.phase) > 0.97) rival.hitFlash = 0.25;
         }
       } else {
         n.fighting = false;
@@ -1263,11 +1346,87 @@ export function buildWorld(scene) {
           n.group.rotation.y = n.heading;
         }
         const sw = Math.sin(time * 6.5 + n.phase) * 0.48;
-        n.legL.rotation.x = sw;
-        n.legR.rotation.x = -sw;
-        n.armL.rotation.x = -sw * 0.7;
-        n.armR.rotation.x = sw * 0.7;
+        n.legL.rotation.x = sw; n.legR.rotation.x = -sw;
+        n.armL.rotation.x = -sw * 0.7; n.armR.rotation.x = sw * 0.7;
       }
+    }
+
+    // === POLICE OFFICERS AI: INTERVENE IN FIGHTS, ARREST CRIMINALS TO JAIL & CHASE WANTED PLAYER ===
+    for (const cop of policeNPCs) {
+      if (cop.arrestCooldown > 0) cop.arrestCooldown -= 0.016;
+      const pWanted = playerRef && playerRef.active && playerRef.wantedLevel > 0 && !playerRef.inJail && !playerRef.isSwimming;
+      const distPlayer = pWanted ? Math.hypot(playerRef.pos.x - cop.pos.x, playerRef.pos.z - cop.pos.z) : 999;
+
+      // Priority 1: Chase & arrest Wanted Player!
+      if (pWanted && distPlayer < 55) {
+        const dx = playerRef.pos.x - cop.pos.x;
+        const dz = playerRef.pos.z - cop.pos.z;
+        cop.group.rotation.y = Math.atan2(dx, dz);
+        if (distPlayer > 1.75) {
+          const spd = 4.6 * 0.016;
+          cop.pos.x += (dx / distPlayer) * spd;
+          cop.pos.z += (dz / distPlayer) * spd;
+          cop.group.position.copy(cop.pos);
+          const sw = Math.sin(time * 12 + cop.phase) * 0.65;
+          cop.legL.rotation.x = sw; cop.legR.rotation.x = -sw;
+          cop.armL.rotation.x = -sw * 0.8; cop.armR.rotation.x = -1.2;
+        } else if (cop.arrestCooldown <= 0) {
+          cop.arrestCooldown = 6.0;
+          if (onWorldEvent) onWorldEvent('player_arrested', policeStationInfo);
+        }
+        continue;
+      }
+
+      // Priority 2: Intervene & arrest brawling keko/criminal NPCs -> throw them in Police Station Jail!
+      let suspect = null;
+      let sDist = 26;
+      for (const n of streetNPCs) {
+        if (n.dead || n.arrested || !n.fighting || !n.isKeko) continue;
+        const d = Math.hypot(n.pos.x - cop.pos.x, n.pos.z - cop.pos.z);
+        if (d < sDist) {
+          sDist = d;
+          suspect = n;
+        }
+      }
+      if (suspect) {
+        const dx = suspect.pos.x - cop.pos.x;
+        const dz = suspect.pos.z - cop.pos.z;
+        cop.group.rotation.y = Math.atan2(dx, dz);
+        if (sDist > 1.85) {
+          const spd = 4.0 * 0.016;
+          cop.pos.x += (dx / sDist) * spd;
+          cop.pos.z += (dz / sDist) * spd;
+          cop.group.position.copy(cop.pos);
+          const sw = Math.sin(time * 11 + cop.phase) * 0.6;
+          cop.legL.rotation.x = sw; cop.legR.rotation.x = -sw;
+          cop.armL.rotation.x = -sw * 0.7; cop.armR.rotation.x = -1.1;
+        } else {
+          // Arrest criminal and send them straight to the Jail Cell!
+          suspect.arrested = true;
+          suspect.fighting = false;
+          suspect.aggroPlayer = false;
+          suspect.jailTimer = 26.0;
+          const j = policeStationInfo.jailPos;
+          suspect.pos.set(j.x, j.y, j.z);
+          suspect.group.position.copy(suspect.pos);
+          cop.arrestCooldown = 4.0;
+          if (onWorldEvent) onWorldEvent('npc_arrested', suspect);
+        }
+        continue;
+      }
+
+      // Patrol calmly
+      const ang = time * 0.25 + cop.phase;
+      const nx = cop.homeX + Math.sin(ang) * 5.0;
+      const nz = cop.homeZ + Math.cos(ang * 0.6) * 4.0;
+      const dx = nx - cop.pos.x;
+      const dz = nz - cop.pos.z;
+      cop.pos.set(nx, cop.baseY, nz);
+      cop.group.position.copy(cop.pos);
+      if (Math.abs(dx) + Math.abs(dz) > 0.0005) cop.group.rotation.y = Math.atan2(dx, dz);
+      const sw = Math.sin(time * 6 + cop.phase) * 0.42;
+      cop.legL.rotation.x = sw; cop.legR.rotation.x = -sw;
+      cop.armL.rotation.x = -sw * 0.6; cop.armR.rotation.x = sw * 0.6;
     }
 
     // Respawn eaten fruit platters & drunk cocktails after 12 seconds
@@ -1324,6 +1483,8 @@ export function buildWorld(scene) {
     interactables,
     groundAnimals,
     streetNPCs,
+    policeNPCs,
+    policeStationInfo,
     waterLevel: -0.18,
     setTimeOfDay,
     update,
@@ -1464,7 +1625,7 @@ function createStripedUmbrellaTexture(colorHex) {
   return tex;
 }
 
-function createBeachResortSet(x, z, colorHex, rand, interactables) {
+function createBeachResortSet(x, z, colorHex, rand, interactables, colliders) {
   const A = getBeachAssets();
   const group = new THREE.Group();
 
@@ -1636,6 +1797,14 @@ function createBeachResortSet(x, z, colorHex, rand, interactables) {
     });
   }
 
+  if (colliders) {
+    // Solid colliders for umbrella pole, side table & both loungers so player cannot clip through!
+    colliders.push({ minX: x - 0.35, maxX: x + 0.35, minZ: z - 0.35, maxZ: z + 0.35, type: 'prop' });
+    colliders.push({ minX: x + 0.40, maxX: x + 1.30, minZ: z - 0.45, maxZ: z + 0.45, type: 'prop' });
+    colliders.push({ minX: x - 0.65, maxX: x + 1.35, minZ: z + 1.0, maxZ: z + 1.9, type: 'prop' });
+    colliders.push({ minX: x - 0.65, maxX: x + 1.35, minZ: z - 1.9, maxZ: z - 1.0, type: 'prop' });
+  }
+
   group.position.set(x, 0, z);
   return group;
 }
@@ -1805,7 +1974,7 @@ function createEnterableHouse(bx, bz, w, d, doorSide, rand, colliders, interacta
   porchLamp.position.set(w / 2 + 0.15, doorH + 0.35, 0);
   group.add(porchLamp);
 
-  // Helper to register world-space interactive furniture inside the house
+  // Helper to register world-space interactive furniture & solid furniture colliders inside the house
   const toWorld = (lx, lz) => {
     const cos = Math.cos(rotY);
     const sin = Math.sin(rotY);
@@ -1814,6 +1983,28 @@ function createEnterableHouse(bx, bz, w, d, doorSide, rand, colliders, interacta
       z: bz - lx * sin + lz * cos,
     };
   };
+  const addFurnCol = (lx, lz, sx, sz) => {
+    if (!colliders) return;
+    const wpos = toWorld(lx, lz);
+    const cos = Math.cos(rotY);
+    const sin = Math.sin(rotY);
+    const wsx = Math.abs(sx * cos) + Math.abs(sz * sin);
+    const wsz = Math.abs(sx * sin) + Math.abs(sz * cos);
+    colliders.push({
+      minX: wpos.x - wsx / 2,
+      maxX: wpos.x + wsx / 2,
+      minZ: wpos.z - wsz / 2,
+      maxZ: wpos.z + wsz / 2,
+      type: 'furniture',
+    });
+  };
+  // Solid colliders for sofa, coffee table, kitchen counter, fridge, dining table & bed!
+  addFurnCol(-1.6, -d * 0.22 + 1.35, 3.2, 1.05);
+  addFurnCol(-1.6, -d * 0.22, 1.6, 0.85);
+  addFurnCol(w * 0.22, -d / 2 + 0.95, 3.4, 0.85);
+  addFurnCol(w / 2 - 1.1, -d / 2 + 1.0, 0.95, 0.92);
+  addFurnCol(w * 0.18, d * 0.22, 2.1, 1.3);
+  addFurnCol(-w / 2 + 2.2, d / 2 - 2.3, 2.6, 2.2);
 
   // === INTERIOR 3D FURNITURE ===
   // 1. Living Room Rug + Sofa + Pillows + Coffee Table + TV Unit (North-West quadrant)
@@ -1996,7 +2187,7 @@ function createEnterableHouse(bx, bz, w, d, doorSide, rand, colliders, interacta
 }
 
 // === BUS STOP WITH WAITING PASSENGERS ===
-function createBusStop(x, z, rotY, rand) {
+function createBusStop(x, z, rotY, rand, colliders) {
   const A = getBeachAssets();
   const group = new THREE.Group();
   const frameMat = new THREE.MeshStandardMaterial({ color: 0x2a3140, metalness: 0.7, roughness: 0.35 });
@@ -2062,6 +2253,9 @@ function createBusStop(x, z, rotY, rand) {
   addPassenger(1.15, 0, 0.25, false);
   if (rand() > 0.35) addPassenger(-1.75, 0, 0.35, false);
 
+  if (colliders) {
+    colliders.push({ minX: x - 0.8, maxX: x + 0.8, minZ: z - 2.3, maxZ: z + 2.3, type: 'prop' });
+  }
   group.position.set(x, 0.22, z);
   group.rotation.y = rotY;
   return group;
@@ -2108,7 +2302,7 @@ function createTrafficLight(x, z, rotY, phaseOffset) {
 }
 
 // === MARKED PARKING LOT WITH 'P' SIGN & PARKED CARS ===
-function createParkingLot(x, z, w, d, rand) {
+function createParkingLot(x, z, w, d, rand, colliders) {
   const group = new THREE.Group();
   const lotMat = new THREE.MeshStandardMaterial({ color: 0x2b2e38, roughness: 0.88 });
   const lineMat = new THREE.MeshBasicMaterial({ color: 0xf2f4f8 });
@@ -2168,6 +2362,13 @@ function createParkingLot(x, z, w, d, rand) {
     pc.position.set(horizontal ? off : 0, 0.08, horizontal ? 0 : off);
     pc.rotation.y = horizontal ? 0 : Math.PI / 2;
     group.add(pc);
+    if (colliders) {
+      const wx = x + (horizontal ? off : 0);
+      const wz = z + (horizontal ? 0 : off);
+      const hx = horizontal ? 1.05 : 2.1;
+      const hz = horizontal ? 2.1 : 1.05;
+      colliders.push({ minX: wx - hx, maxX: wx + hx, minZ: wz - hz, maxZ: wz + hz, type: 'parked_car' });
+    }
   }
 
   group.position.set(x, 0, z);
@@ -2571,5 +2772,186 @@ function createStreetNPC(x, z, isKeko, idx, rand) {
     respawnTimer: 0,
     hitFlash: 0,
     fighting: false,
+    aggroPlayer: false,
+    arrested: false,
+    jailTimer: 0,
+    punchCooldown: 0,
+  };
+}
+
+// === LCPD POLICE STATION WITH OPEN ENTRANCE & 3D IRON-BARRED JAIL CELL ===
+function createPoliceStation(bx, bz, colliders) {
+  const group = new THREE.Group();
+  const w = 28;
+  const d = 22;
+  const h = 6.2;
+  const t = 0.5;
+  const doorW = 3.8;
+  const doorH = 3.2;
+  const baseY = 0.24;
+
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xeaf0f8, roughness: 0.7 });
+  const blueTrimMat = new THREE.MeshStandardMaterial({ color: 0x0e4da4, roughness: 0.5 });
+  const floorMat = new THREE.MeshStandardMaterial({ color: 0xc2c8d4, roughness: 0.65 });
+  const cellFloorMat = new THREE.MeshStandardMaterial({ color: 0x5c626e, roughness: 0.9 });
+  const barMat = new THREE.MeshStandardMaterial({ color: 0x262a33, metalness: 0.85, roughness: 0.3 });
+  const neonBlue = new THREE.MeshStandardMaterial({ color: 0x2288ff, emissive: 0x1166ff, emissiveIntensity: 2.5 });
+  const neonRed = new THREE.MeshStandardMaterial({ color: 0xff3344, emissive: 0xff1122, emissiveIntensity: 2.5 });
+
+  // Floor & Ceiling
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(w, 0.16, d), floorMat);
+  floor.position.y = 0.08;
+  floor.receiveShadow = true;
+  group.add(floor);
+  const ceil = new THREE.Mesh(new THREE.BoxGeometry(w, 0.25, d), wallMat);
+  ceil.position.y = h;
+  group.add(ceil);
+
+  // Blue Police Band + Roof Sign
+  const band = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.85, d + 0.3), blueTrimMat);
+  band.position.y = h - 0.5;
+  group.add(band);
+  const sign = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.1, 7.5), neonBlue);
+  sign.position.set(w / 2 + 0.25, h + 0.65, 0);
+  group.add(sign);
+  const sirenR = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.45, 0.9), neonRed);
+  sirenR.position.set(w / 2 + 0.25, h + 0.65, -4.4);
+  group.add(sirenR);
+  const sirenB = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.45, 0.9), neonBlue);
+  sirenB.position.set(w / 2 + 0.25, h + 0.65, 4.4);
+  group.add(sirenB);
+
+  const addWall = (lx, ly, lz, sx, sy, sz, addCol = true) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), wallMat);
+    m.position.set(lx, ly, lz);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    group.add(m);
+    if (addCol && colliders) {
+      colliders.push({
+        minX: bx + lx - sx / 2,
+        maxX: bx + lx + sx / 2,
+        minZ: bz + lz - sz / 2,
+        maxZ: bz + lz + sz / 2,
+        type: 'police_wall',
+      });
+    }
+  };
+
+  // Back, North, South walls
+  addWall(-w / 2 + t / 2, h / 2, 0, t, h, d);
+  addWall(0, h / 2, -d / 2 + t / 2, w, h, t);
+  addWall(0, h / 2, d / 2 - t / 2, w, h, t);
+  // Front (+X) wall split around wide open entrance!
+  const sideSeg = (d - doorW) / 2;
+  addWall(w / 2 - t / 2, h / 2, -(doorW / 2 + sideSeg / 2), t, h, sideSeg);
+  addWall(w / 2 - t / 2, h / 2, (doorW / 2 + sideSeg / 2), t, h, sideSeg);
+  addWall(w / 2 - t / 2, doorH + (h - doorH) / 2, 0, t, h - doorH, doorW, false);
+
+  // Reception Desk inside
+  const desk = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.05, 5.2), blueTrimMat);
+  desk.position.set(4.5, 0.62, 0);
+  group.add(desk);
+  if (colliders) {
+    colliders.push({ minX: bx + 3.8, maxX: bx + 5.2, minZ: bz - 2.6, maxZ: bz + 2.6, type: 'prop' });
+  }
+
+  // 3D IRON-BARRED JAIL CELL in West-North corner (-7, -5)
+  const cellFloor = new THREE.Mesh(new THREE.BoxGeometry(9.0, 0.06, 8.0), cellFloorMat);
+  cellFloor.position.set(-7.5, 0.18, -5.5);
+  group.add(cellFloor);
+
+  // Iron bars along front (+X = -3.0) and south (+Z = -1.5) of jail cell!
+  const barGeo = new THREE.CylinderGeometry(0.05, 0.05, h - 0.3, 6);
+  for (let bzBar = -9.2; bzBar <= -1.6; bzBar += 0.55) {
+    const bar = new THREE.Mesh(barGeo, barMat);
+    bar.position.set(-3.0, h / 2, bzBar);
+    group.add(bar);
+  }
+  for (let bxBar = -11.8; bxBar <= -3.0; bxBar += 0.55) {
+    const bar = new THREE.Mesh(barGeo, barMat);
+    bar.position.set(bxBar, h / 2, -1.5);
+    group.add(bar);
+  }
+  // Jail cell solid bar colliders
+  if (colliders) {
+    colliders.push({ minX: bx - 3.25, maxX: bx - 2.75, minZ: bz - 9.5, maxZ: bz - 1.5, type: 'jail_bars' });
+    colliders.push({ minX: bx - 12.0, maxX: bx - 3.0, minZ: bz - 1.75, maxZ: bz - 1.25, type: 'jail_bars' });
+  }
+
+  group.position.set(bx, baseY, bz);
+  return {
+    group,
+    jailPos: new THREE.Vector3(bx - 7.5, baseY + 0.18, bz - 5.5),
+    exitPos: new THREE.Vector3(bx + w / 2 + 2.8, baseY, bz),
+  };
+}
+
+// === UNIFORMED POLICE OFFICER NPC ===
+function createPoliceOfficer(x, z, idx, rand) {
+  const A = getBeachAssets();
+  const group = new THREE.Group();
+  const navyMat = new THREE.MeshStandardMaterial({ color: 0x16284c, roughness: 0.72 });
+  const darkPants = new THREE.MeshStandardMaterial({ color: 0x10182b, roughness: 0.82 });
+  const badgeMat = new THREE.MeshStandardMaterial({ color: 0xffd040, metalness: 0.9, roughness: 0.2 });
+  const batonMat = new THREE.MeshStandardMaterial({ color: 0x181a20, roughness: 0.5 });
+  const skin = A.skinTones[idx % A.skinTones.length];
+
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.58, 0.24), navyMat);
+  torso.position.y = 1.16;
+  torso.castShadow = true;
+  group.add(torso);
+
+  // Gold Police Badge on chest
+  const badge = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.03), badgeMat);
+  badge.position.set(0.11, 1.28, 0.13);
+  group.add(badge);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 8), skin);
+  head.position.y = 1.62;
+  group.add(head);
+
+  // Police Cap with visor!
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.155, 0.11, 10), navyMat);
+  cap.position.y = 1.74;
+  group.add(cap);
+  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.025, 0.12), batonMat);
+  visor.position.set(0, 1.70, 0.14);
+  group.add(visor);
+
+  const armGeo = new THREE.CylinderGeometry(0.056, 0.05, 0.52, 6);
+  armGeo.translate(0, -0.24, 0);
+  const armL = new THREE.Mesh(armGeo, navyMat);
+  armL.position.set(0.29, 1.40, 0);
+  group.add(armL);
+
+  const armR = new THREE.Group();
+  armR.position.set(-0.29, 1.40, 0);
+  armR.add(new THREE.Mesh(armGeo, navyMat));
+  // Police Baton in right hand!
+  const baton = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.42, 6), batonMat);
+  baton.rotation.x = Math.PI / 2;
+  baton.position.set(0, -0.48, 0.16);
+  armR.add(baton);
+  group.add(armR);
+
+  const legGeo = new THREE.CylinderGeometry(0.075, 0.06, 0.76, 6);
+  legGeo.translate(0, -0.38, 0);
+  const legL = new THREE.Mesh(legGeo, darkPants);
+  legL.position.set(0.12, 0.78, 0);
+  group.add(legL);
+  const legR = new THREE.Mesh(legGeo, darkPants);
+  legR.position.set(-0.12, 0.78, 0);
+  group.add(legR);
+
+  const baseY = 0.22;
+  const pos = new THREE.Vector3(x, baseY, z);
+  group.position.copy(pos);
+
+  return {
+    group, armL, armR, legL, legR,
+    pos, homeX: x, homeZ: z, baseY,
+    phase: rand() * Math.PI * 2,
+    arrestCooldown: 0,
   };
 }

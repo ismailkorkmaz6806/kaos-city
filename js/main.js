@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { buildWorld } from './world.js?v=34';
+import { buildWorld } from './world.js?v=35';
 import { PlayerCar } from './car.js?v=26';
-import { createTrafficSystem } from './traffic.js?v=32';
-import { PlayerCharacter } from './player.js?v=34';
+import { createTrafficSystem } from './traffic.js?v=35';
+import { PlayerCharacter } from './player.js?v=35';
 import { CarAudio } from './audio.js?v=32';
-import { GameHUD } from './hud.js?v=34';
+import { GameHUD } from './hud.js?v=35';
 import { FallbackCanvasRenderer } from './fallback2d.js';
 
 // Renderer & Scene (tries WebGL 3D first, falls back cleanly to 2.5D Canvas if GPU/WebGL is disabled)
@@ -133,7 +133,7 @@ updateEnvironmentReflections('sunset');
 const world = buildWorld(scene);
 const car = new PlayerCar(scene);
 const player = new PlayerCharacter(scene);
-const traffic = createTrafficSystem(scene, world.roadCoords, 20);
+const traffic = createTrafficSystem(scene, world.roadCoords, 23);
 const audio = new CarAudio();
 const hud = new GameHUD();
 const interactPrompt = document.getElementById('interact-prompt');
@@ -150,6 +150,31 @@ player.onNpcKill = (npc, reward) => {
     2.4
   );
 };
+
+function onWorldEvent(type, payload) {
+  if (type === 'player_punched') {
+    player.health = Math.max(0, player.health - 8);
+    try { audio.init(); } catch {}
+    audio.playImpact(14);
+    if (player.health <= 0) {
+      player.health = 100;
+      player.energy = 100;
+      player.wantedLevel = 0;
+      player.money = Math.max(0, player.money - 100);
+      player.pos.set(car.pos.x + 3, 0.24, car.pos.z);
+      showActionToast('🏥 Bayıldın! Hastanede iyileştin (-$100)', 3.2);
+    } else {
+      const who = payload && payload.isKeko ? 'Kel Keko' : 'NPC';
+      showActionToast(`👊 ${who} sana yumruk attı! (-8 CAN • Karşılık ver: Sol Tık / [J])`, 2.0);
+    }
+  } else if (type === 'npc_arrested') {
+    showActionToast('🚓 Polis kavga eden bir kekoyu yakalayıp Polis Merkezi\'nde hapse attı!', 3.2);
+  } else if (type === 'player_arrested') {
+    player.sendToJail(payload);
+    if (crosshairEl) crosshairEl.classList.add('hidden');
+    showActionToast('🚨 YAKALANDIN (BUSTED)! Polis seni hapse attı (-$100 kefalet, 5 sn)', 4.5);
+  }
+}
 
 function showActionToast(msg, duration = 2.6) {
   if (!actionToast) return;
@@ -296,11 +321,23 @@ function handleToggleGun() {
 }
 
 function handleShoot() {
-  if (!gameStarted || !isOnFoot || !player.hasGun) return;
-  const fired = player.fireGun(footCamYaw + mouseLookYaw, mouseLookPitch, world, traffic.cars);
-  if (fired) {
-    try { audio.init(); } catch {}
-    audio.playGunshot();
+  if (!gameStarted || !isOnFoot) return;
+  if (player.hasGun) {
+    const fired = player.fireGun(footCamYaw + mouseLookYaw, mouseLookPitch, world, traffic.cars);
+    if (fired) {
+      try { audio.init(); } catch {}
+      audio.playGunshot();
+    }
+  } else {
+    // Unarmed melee punch!
+    const hitNpc = player.throwPunch(footCamYaw + mouseLookYaw, world);
+    if (hitNpc) {
+      try { audio.init(); } catch {}
+      audio.playImpact(18);
+      if (!hitNpc.dead) {
+        showActionToast(hitNpc.isKeko ? '👊 Kel Kekoya yumruk attın!' : '👊 Vatandaşa yumruk attın! (Polis dikkat!)', 1.8);
+      }
+    }
   }
 }
 
@@ -632,7 +669,7 @@ activeCanvas.addEventListener('mousedown', (e) => {
 window.addEventListener('mouseup', (e) => {
   if (isDraggingMouse && e.button === 0) {
     const moved = Math.hypot(e.clientX - mouseDownX, e.clientY - mouseDownY);
-    if (moved < 6 && isOnFoot && player.hasGun) {
+    if (moved < 6 && isOnFoot) {
       handleShoot();
     }
   }
@@ -859,7 +896,7 @@ function animate() {
   if (gameStarted) {
     if (isOnFoot) {
       const camYaw = footCamYaw + mouseLookYaw;
-      player.update(dt, input, world, camYaw, traffic.cars);
+      player.update(dt, input, world, camYaw, traffic.cars, car);
       if (crosshairEl) crosshairEl.classList.toggle('hidden', !player.hasGun || player.isSwimming);
       car.vel.multiplyScalar(Math.exp(-5 * dt));
       car.rpm = Math.max(0.08, car.rpm * Math.exp(-4 * dt));
@@ -871,11 +908,12 @@ function animate() {
         pos: player.pos,
         heading: player.heading,
         speedKmh: Math.round(Math.hypot(player.vel.x, player.vel.z) * 3.6),
-        gear: player.isSwimming ? 'YÜZ' : 'YÜR',
+        gear: player.inJail ? 'HAPİS' : (player.isSwimming ? 'YÜZ' : 'YÜR'),
         rpm: 0,
         nitro: player.energy,
         health: player.health,
         money: player.money,
+        wantedLevel: player.wantedLevel,
         isOnFoot: true,
         totalScore: car.totalScore,
         isNitro: false,
@@ -924,7 +962,7 @@ function animate() {
           interactPrompt.classList.add('hidden');
         }
       }
-      world.update(elapsed, player.pos);
+      world.update(elapsed, player.pos, player, onWorldEvent);
     } else {
       car.update(dt, input, world, traffic.cars);
       if (car.totalScore > lastDriftCashScore) {
@@ -932,12 +970,13 @@ function animate() {
         lastDriftCashScore = car.totalScore;
       }
       car.money = player.money;
+      car.wantedLevel = player.wantedLevel;
       car.isOnFoot = false;
       traffic.update(dt, car.pos);
       audio.update(car);
       hud.update(dt, car, world, traffic.cars);
       if (interactPrompt) interactPrompt.classList.add('hidden');
-      world.update(elapsed, car.pos);
+      world.update(elapsed, car.pos, null, onWorldEvent);
     }
   } else {
     traffic.update(dt, car.pos);

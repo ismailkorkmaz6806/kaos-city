@@ -54,6 +54,8 @@ class TrafficCar {
       this.group = this.buildBusMesh();
     } else if (vehicleType === 'taxi') {
       this.group = this.buildTaxiMesh();
+    } else if (vehicleType === 'police') {
+      this.group = this.buildPoliceMesh();
     } else {
       this.group = this.buildMesh();
     }
@@ -270,6 +272,74 @@ class TrafficCar {
     return group;
   }
 
+  buildPoliceMesh() {
+    const group = new THREE.Group();
+    const blackMat = new THREE.MeshStandardMaterial({ color: 0x141720, metalness: 0.55, roughness: 0.3 });
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf4f7fc, metalness: 0.35, roughness: 0.32 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x162033, metalness: 0.7, roughness: 0.15, transparent: true, opacity: 0.72 });
+    const tireMat = new THREE.MeshStandardMaterial({ color: 0x15161b, roughness: 0.9 });
+
+    // Classic Black & White Police Cruiser body
+    const frontRear = new THREE.Mesh(new THREE.BoxGeometry(2.02, 0.66, 4.45), blackMat);
+    frontRear.position.y = 0.66;
+    frontRear.castShadow = true;
+    group.add(frontRear);
+
+    const whiteDoors = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.64, 1.85), whiteMat);
+    whiteDoors.position.set(0, 0.66, -0.05);
+    group.add(whiteDoors);
+
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.70, 0.56, 2.15), glassMat);
+    cabin.position.set(0, 1.24, -0.1);
+    group.add(cabin);
+
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.08, 1.85), whiteMat);
+    roof.position.set(0, 1.54, -0.1);
+    group.add(roof);
+
+    // Flashing Red & Blue Siren Lightbar!
+    this.sirenRedMat = new THREE.MeshStandardMaterial({ color: 0xff2222, emissive: 0xff1111, emissiveIntensity: 3.5 });
+    this.sirenBlueMat = new THREE.MeshStandardMaterial({ color: 0x2266ff, emissive: 0x1155ff, emissiveIntensity: 0.4 });
+    const barR = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.16, 0.24), this.sirenRedMat);
+    barR.position.set(0.32, 1.66, -0.05);
+    group.add(barR);
+    const barB = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.16, 0.24), this.sirenBlueMat);
+    barB.position.set(-0.32, 1.66, -0.05);
+    group.add(barB);
+
+    // Push bumper + Headlights & Taillights
+    const bumper = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.35, 0.18), blackMat);
+    bumper.position.set(0, 0.65, 2.28);
+    group.add(bumper);
+
+    const hlMat = new THREE.MeshBasicMaterial({ color: 0xfff3c4 });
+    const tlMat = new THREE.MeshBasicMaterial({ color: 0xff2a3c });
+    for (const sx of [-0.66, 0.66]) {
+      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.14, 0.08), hlMat);
+      hl.position.set(sx, 0.72, 2.24);
+      group.add(hl);
+      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.14, 0.08), tlMat);
+      tl.position.set(sx, 0.72, -2.24);
+      group.add(tl);
+    }
+
+    // Wheels
+    const wheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.26, 10);
+    wheelGeo.rotateZ(Math.PI / 2);
+    for (const wx of [-0.98, 0.98]) {
+      for (const wz of [-1.36, 1.36]) {
+        const w = new THREE.Mesh(wheelGeo, tireMat);
+        w.position.set(wx, 0.36, wz);
+        group.add(w);
+        this.wheels.push(w);
+      }
+    }
+
+    // Officer inside cruiser
+    group.add(this.buildDriverNPC(0.34, 1.12, 0.15));
+    return group;
+  }
+
   buildDriverNPC(x, y, z) {
     const npc = new THREE.Group();
     const skinColors = [0xe2b18d, 0xc78960, 0x8f593b, 0xf0c9ab];
@@ -341,18 +411,27 @@ class TrafficCar {
         w.rotation.x += spin;
       }
     }
+
+    // Flash red/blue siren lights on police cruisers!
+    if (this.sirenRedMat && this.sirenBlueMat) {
+      const flash = Math.floor(performance.now() / 220) % 2 === 0;
+      this.sirenRedMat.emissiveIntensity = flash ? 4.0 : 0.25;
+      this.sirenBlueMat.emissiveIntensity = flash ? 0.25 : 4.0;
+    }
   }
 }
 
-export function createTrafficSystem(scene, roadCoords, count = 20) {
+export function createTrafficSystem(scene, roadCoords, count = 23) {
   const cars = [];
   let chalIdx = 0;
   for (let i = 0; i < count; i++) {
-    // 3 City Buses + 5 Yellow Taxis + 6 Dodge Challengers + 6 Regular Sedans (60 FPS!)
+    // 3 Police Cruisers + 3 City Buses + 5 Yellow Taxis + 6 Dodge Challengers + 6 Regular Sedans!
     let vType = 'sedan';
     if (i < 3) {
+      vType = 'police';
+    } else if (i < 6) {
       vType = 'bus';
-    } else if (i < 8) {
+    } else if (i < 11) {
       vType = 'taxi';
     } else if (chalIdx < 6) {
       vType = 'challenger';

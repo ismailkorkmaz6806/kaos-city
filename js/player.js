@@ -17,10 +17,16 @@ export class PlayerCharacter {
     this.isGrounded = true;
     this.animTime = 0;
 
-    // Player Survival Stats: Health, Energy (Stamina) & GTA Cash!
+    // Player Survival Stats: Health, Energy (Stamina), GTA Cash, Wanted Level & Jail!
     this.health = 100;
     this.energy = 100;
     this.money = 500;
+    this.wantedLevel = 0;
+    this.wantedTimer = 0;
+    this.inJail = false;
+    this.jailTimer = 0;
+    this.jailExitPos = null;
+    this.punchHand = 1;
     this.onNpcKill = null;
 
     // Sitting / Lounging state
@@ -381,10 +387,12 @@ export class PlayerCharacter {
       }
       if (!hit && world && world.streetNPCs) {
         for (const npc of world.streetNPCs) {
-          if (npc.dead) continue;
+          if (npc.dead || npc.arrested) continue;
           if (Math.hypot(p.x - npc.pos.x, p.z - npc.pos.z) < 0.78 && p.y >= npc.baseY && p.y <= npc.baseY + 1.95) {
             npc.hp -= 35;
             npc.hitFlash = 0.38;
+            npc.aggroPlayer = true;
+            this.addWanted(npc.isKeko ? 1 : 2);
             hit = true;
             if (npc.hp <= 0) {
               npc.dead = true;
@@ -478,6 +486,68 @@ export class PlayerCharacter {
     this.actionAnim = 'drink';
     this.actionDuration = 2.0;
     this.actionTimer = 2.0;
+  }
+
+  addWanted(stars = 1) {
+    this.wantedLevel = Math.min(3, Math.max(this.wantedLevel, stars));
+    this.wantedTimer = 18.0;
+  }
+
+  sendToJail(policeStationInfo) {
+    this.sitState = null;
+    this.sitTarget = null;
+    this.hasGun = false;
+    if (this.handGun) this.handGun.visible = false;
+    this.wantedLevel = 0;
+    this.wantedTimer = 0;
+    this.inJail = true;
+    this.jailTimer = 5.5;
+    this.jailExitPos = policeStationInfo.exitPos.clone();
+    this.pos.copy(policeStationInfo.jailPos);
+    this.vel.set(0, 0, 0);
+    this.money = Math.max(0, this.money - 100);
+  }
+
+  throwPunch(aimYaw, world) {
+    if (!this.active || this.isSwimming || this.inJail || this.actionAnim === 'punch') return null;
+    if (this.sitState) this.standUp();
+    this.heading = aimYaw;
+    this.group.rotation.y = aimYaw;
+    this.punchHand = -this.punchHand;
+    this.actionAnim = 'punch';
+    this.actionDuration = 0.36;
+    this.actionTimer = 0.36;
+    this.energy = Math.max(0, this.energy - 5);
+
+    // Check melee hit against nearby Street NPCs (Kekos & Citizens!)
+    if (world && world.streetNPCs) {
+      const fwdX = Math.sin(aimYaw);
+      const fwdZ = Math.cos(aimYaw);
+      for (const npc of world.streetNPCs) {
+        if (npc.dead || npc.arrested) continue;
+        const dx = npc.pos.x - this.pos.x;
+        const dz = npc.pos.z - this.pos.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 2.25) {
+          const dot = (dx * fwdX + dz * fwdZ) / (dist || 1);
+          if (dot > 0.25) {
+            npc.hp -= 28;
+            npc.hitFlash = 0.35;
+            npc.aggroPlayer = true;
+            if (!npc.isKeko) this.addWanted(1);
+            if (npc.hp <= 0) {
+              npc.dead = true;
+              npc.respawnTimer = 14.0;
+              const reward = npc.isKeko ? 120 : 60;
+              this.money += reward;
+              if (this.onNpcKill) this.onNpcKill(npc, reward);
+            }
+            return npc;
+          }
+        }
+      }
+    }
+    return null;
   }
 
   startPetting(targetPos, spawnHearts = true) {
@@ -669,6 +739,27 @@ export class PlayerCharacter {
       return;
     }
 
+    // 2c. Melee Punch Animation (alternating left/right hook!)
+    if (this.actionAnim === 'punch' && this.actionTimer > 0) {
+      this.actionTimer -= dt;
+      const p = 1 - Math.max(0, this.actionTimer) / this.actionDuration;
+      const thrust = Math.sin(p * Math.PI);
+      if (this.punchHand > 0) {
+        this.armR.rotation.x = -1.75 * thrust;
+        this.armR.rotation.z = 0.28 * thrust;
+        this.bodyRoot.rotation.y = 0.28 * thrust;
+      } else {
+        this.armL.rotation.x = -1.75 * thrust;
+        this.armL.rotation.z = -0.28 * thrust;
+        this.bodyRoot.rotation.y = -0.28 * thrust;
+      }
+      if (this.actionTimer <= 0) {
+        this.actionAnim = null;
+        this.bodyRoot.rotation.y = 0;
+      }
+      return;
+    }
+
     // 3. Pocket Cigarette Animations (Draw from pocket -> put in mouth, or Puff -> exhale 3D smoke!)
     if (this.cigPhase === 'draw') {
       this.cigTimer -= dt;
@@ -754,10 +845,28 @@ export class PlayerCharacter {
     }
   }
 
-  update(dt, input, world, camYaw, trafficCars = []) {
+  update(dt, input, world, camYaw, trafficCars = [], playerCar = null) {
     this.updateSmokeParticles(dt);
     this.updateBullets(dt, world, trafficCars);
     if (!this.active) return;
+
+    // Wanted level decay when evading police
+    if (this.wantedLevel > 0) {
+      this.wantedTimer -= dt;
+      if (this.wantedTimer <= 0) {
+        this.wantedLevel = Math.max(0, this.wantedLevel - 1);
+        this.wantedTimer = this.wantedLevel > 0 ? 14.0 : 0;
+      }
+    }
+
+    // Serving short jail sentence inside Police Station cell
+    if (this.inJail) {
+      this.jailTimer -= dt;
+      if (this.jailTimer <= 0) {
+        this.inJail = false;
+        if (this.jailExitPos) this.pos.copy(this.jailExitPos);
+      }
+    }
 
     const moveFwd = (input.forward ? 1 : 0) - (input.backward ? 1 : 0);
     const moveStrafe = (input.left ? 1 : 0) - (input.right ? 1 : 0);
@@ -852,18 +961,62 @@ export class PlayerCharacter {
       this.vel.z *= damp;
     }
 
-    // Apply horizontal motion & wall/building collision sliding
+    // Apply horizontal motion & solid wall/prop/car/NPC collision sliding (zero clipping!)
     const nextX = THREE.MathUtils.clamp(this.pos.x + this.vel.x * dt, WORLD_CONFIG.mapMinX, WORLD_CONFIG.oceanStartX + 180);
     const nextZ = THREE.MathUtils.clamp(this.pos.z + this.vel.z * dt, WORLD_CONFIG.mapMinZ, WORLD_CONFIG.mapMaxZ);
-    const pr = 0.42;
+    const pr = 0.44;
     let blockedX = false;
     let blockedZ = false;
     for (const c of world.colliders) {
       if (nextX + pr > c.minX && nextX - pr < c.maxX && this.pos.z + pr > c.minZ && this.pos.z - pr < c.maxZ) blockedX = true;
       if (this.pos.x + pr > c.minX && this.pos.x - pr < c.maxX && nextZ + pr > c.minZ && nextZ - pr < c.maxZ) blockedZ = true;
     }
+    // Solid collision against Player's own parked car!
+    if (playerCar) {
+      const cx = playerCar.pos.x;
+      const cz = playerCar.pos.z;
+      const ch = playerCar.heading;
+      const cosH = Math.cos(-ch);
+      const sinH = Math.sin(-ch);
+      const checkCar = (tx, tz) => {
+        const rx = tx - cx;
+        const rz = tz - cz;
+        const lx = rx * cosH - rz * sinH;
+        const lz = rx * sinH + rz * cosH;
+        return Math.abs(lx) < 1.25 && Math.abs(lz) < 2.55;
+      };
+      if (checkCar(nextX, this.pos.z)) blockedX = true;
+      if (checkCar(this.pos.x, nextZ)) blockedZ = true;
+    }
+    // Solid collision against Traffic vehicles (buses, taxis, police cruisers, cars)!
+    if (trafficCars) {
+      for (const tc of trafficCars) {
+        const r = tc.vehicleType === 'bus' ? 2.6 : 1.7;
+        if (Math.hypot(nextX - tc.pos.x, this.pos.z - tc.pos.z) < r) blockedX = true;
+        if (Math.hypot(this.pos.x - tc.pos.x, nextZ - tc.pos.z) < r) blockedZ = true;
+      }
+    }
     if (!blockedX) this.pos.x = nextX;
     if (!blockedZ) this.pos.z = nextZ;
+
+    // Solid body push-out against Street NPCs & Police Officers (no walking through people!)
+    const pushOut = (list) => {
+      if (!list) return;
+      for (const npc of list) {
+        if (npc.dead) continue;
+        const dx = this.pos.x - npc.pos.x;
+        const dz = this.pos.z - npc.pos.z;
+        const d = Math.hypot(dx, dz);
+        const minD = 0.78;
+        if (d > 0.001 && d < minD) {
+          const push = (minD - d) * 0.65;
+          this.pos.x += (dx / d) * push;
+          this.pos.z += (dz / d) * push;
+        }
+      }
+    };
+    pushOut(world.streetNPCs);
+    pushOut(world.policeNPCs);
 
     // Vertical physics: Deep Swimming float vs Shallow Wading & Land Walking/Jumping
     const horizSpd = Math.hypot(this.vel.x, this.vel.z);

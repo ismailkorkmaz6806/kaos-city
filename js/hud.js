@@ -10,6 +10,7 @@ export class GameHUD {
     this.districtEl = document.getElementById('district-name');
     this.subDistrictEl = document.getElementById('sub-district');
     this.moneyEl = document.getElementById('money-value');
+    this.wantedEl = document.getElementById('wanted-stars');
     this.bar1Label = document.getElementById('bar1-label');
     this.bar2Label = document.getElementById('bar2-label');
     this.totalScoreEl = document.getElementById('total-score');
@@ -57,6 +58,15 @@ export class GameHUD {
     if (this.bar1Label && this.bar2Label) {
       this.bar1Label.textContent = car.isOnFoot ? 'ENERJİ' : 'NİTRO';
       this.bar2Label.textContent = car.isOnFoot ? 'CAN' : 'ARAÇ';
+    }
+    if (this.wantedEl) {
+      const wl = car.wantedLevel || 0;
+      if (wl > 0) {
+        this.wantedEl.textContent = '★'.repeat(wl);
+        this.wantedEl.classList.remove('hidden');
+      } else {
+        this.wantedEl.classList.add('hidden');
+      }
     }
 
     // Nitro screen edge glow
@@ -133,9 +143,13 @@ export class GameHUD {
       ctx.fillRect(-span / 2, rz - rw / 2, span, rw);
     }
 
-    // Buildings (Enterable furnished villas highlighted in bright teal-green!)
+    // Buildings (Police Station in bright BLUE, Enterable villas in bright teal-green!)
     for (const b of world.mapBuildings) {
-      ctx.fillStyle = b.isEnterable ? '#2ee6a6' : (b.isOceanDrive ? '#6e3b68' : b.isDowntown ? '#2a344d' : '#2c2f42');
+      ctx.fillStyle = b.isPoliceStation
+        ? '#2288ff'
+        : b.isEnterable
+          ? '#2ee6a6'
+          : (b.isOceanDrive ? '#6e3b68' : b.isDowntown ? '#2a344d' : '#2c2f42');
       ctx.fillRect(b.x - b.w / 2, b.z - b.d / 2, b.w, b.d);
     }
 
