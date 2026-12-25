@@ -292,6 +292,9 @@ window.addEventListener('keydown', (e) => {
       hud.setAudioLabel(on);
       break;
     }
+    case 'KeyN':
+      car.cycleRadio();
+      break;
     case 'KeyH':
       hud.toggleControlsHint();
       break;
