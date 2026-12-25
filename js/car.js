@@ -89,6 +89,8 @@ export class PlayerCar {
     this.proceduralBodyGroup = new THREE.Group();
     this.bodyGroup.add(this.proceduralBodyGroup);
     this.proceduralWheelPivots = [];
+    this.hijackedMesh = null;
+    this.hijackedType = null;
     this.buildCarMesh();
     this.buildCockpitInterior();
     this.loadBlenderModel();
@@ -971,7 +973,53 @@ export class PlayerCar {
     }
   }
 
-  update(dt, input, world, trafficCars) {
+  restoreOwnCar() {
+    if (this.hijackedMesh) {
+      this.bodyGroup.remove(this.hijackedMesh);
+      this.hijackedMesh = null;
+      this.hijackedType = null;
+    }
+    for (const child of this.bodyGroup.children) {
+      if (child !== this.proceduralBodyGroup) child.visible = true;
+    }
+    if (this.interiorRoot) this.interiorRoot.visible = true;
+  }
+
+  hijackTrafficVehicle(tc) {
+    this.pos.set(tc.pos.x, 0, tc.pos.z);
+    this.heading = tc.heading;
+    this.vel.set(0, 0, 0);
+    this.steerAngle = 0;
+
+    if (tc.vehicleType === 'challenger') {
+      this.restoreOwnCar();
+      this.setPaintColor(tc.challengerColor);
+      this.hijackedType = 'challenger';
+    } else {
+      // Hide own Challenger exterior & interior, mount cloned traffic vehicle (Taxi / Police / Bus / Sedan)!
+      if (this.hijackedMesh) {
+        this.bodyGroup.remove(this.hijackedMesh);
+        this.hijackedMesh = null;
+      }
+      for (const child of this.bodyGroup.children) {
+        child.visible = false;
+      }
+      const clone = tc.group.clone(true);
+      clone.position.set(0, 0, 0);
+      clone.rotation.set(0, 0, 0);
+      this.hijackedMesh = clone;
+      this.hijackedType = tc.vehicleType;
+      this.bodyGroup.add(clone);
+    }
+
+    // Relocate the original traffic slot far away so traffic stays populated
+    tc.pos.set(tc.pos.x, 0, tc.pos.z > 0 ? -275 : 275);
+    tc.group.position.copy(tc.pos);
+    this.group.position.copy(this.pos);
+    this.group.rotation.y = this.heading;
+  }
+
+  update(dt, input, world, trafficCars, onNpcHit = null) {
     this.collisionImpact = 0;
     this.lastStuntAward = 0;
 
@@ -1175,6 +1223,35 @@ export class PlayerCar {
         }
       }
     }
+
+    // Street NPC & Police collisions — send pedestrians flying on impact!
+    const carSpd = Math.hypot(this.vel.x, this.vel.z);
+    const checkPedList = (list, isCop) => {
+      if (!list || !world.launchNPC) return;
+      for (const npc of list) {
+        if (npc.dead || npc.arrested || (npc.ragdollTimer && npc.ragdollTimer > 0.4)) continue;
+        const dx = npc.pos.x - this.pos.x;
+        const dz = npc.pos.z - this.pos.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 2.25 && Math.abs(this.pos.y) < 2.0) {
+          const nx = dx / (dist || 0.01);
+          const nz = dz / (dist || 0.01);
+          const launchSpd = Math.max(7.5, carSpd * 1.15);
+          const upSpd = Math.min(11.5, 4.2 + carSpd * 0.25);
+          world.launchNPC(
+            npc,
+            this.vel.x * 0.75 + nx * launchSpd * 0.65,
+            upSpd,
+            this.vel.z * 0.75 + nz * launchSpd * 0.65,
+            2.6
+          );
+          this.collisionImpact = Math.max(this.collisionImpact, Math.min(18, 8 + carSpd * 0.35));
+          if (onNpcHit) onNpcHit(npc, isCop);
+        }
+      }
+    };
+    checkPedList(world.streetNPCs, false);
+    checkPedList(world.policeNPCs, true);
 
     // Update derived metrics
     this.forwardSpeed = vFwd;

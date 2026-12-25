@@ -1208,9 +1208,38 @@ export function buildWorld(scene) {
       a.tail.rotation.z = Math.sin(time * a.tailFreq + a.phase) * 0.45;
     }
 
-    // Animate Street NPCs (Bald Kekos & Citizens — roaming, brawling, punching player & serving jail time!)
+    // Animate Street NPCs (Bald Kekos & Citizens — ragdoll knockback, brawling, punching player & jail!)
     for (let i = 0; i < streetNPCs.length; i++) {
       const n = streetNPCs[i];
+      if (n.ragdollTimer > 0) {
+        n.ragdollTimer -= 0.016;
+        if (n.ragdollVel) {
+          n.pos.x += n.ragdollVel.x * 0.016;
+          n.pos.y += n.ragdollVel.y * 0.016;
+          n.pos.z += n.ragdollVel.z * 0.016;
+          n.ragdollVel.y -= 20.0 * 0.016;
+          if (n.pos.y <= n.baseY) {
+            n.pos.y = n.baseY;
+            n.ragdollVel.y = 0;
+            n.ragdollVel.x *= 0.84;
+            n.ragdollVel.z *= 0.84;
+            n.bodyRoot.rotation.x += (Math.PI / 2 - n.bodyRoot.rotation.x) * 0.25;
+            n.bodyRoot.position.y += (0.18 - n.bodyRoot.position.y) * 0.25;
+          } else {
+            // Tumbling through the air!
+            n.bodyRoot.rotation.x += 0.16;
+            n.bodyRoot.rotation.z += 0.09;
+          }
+          n.group.position.copy(n.pos);
+        }
+        if (n.ragdollTimer <= 0) {
+          n.bodyRoot.rotation.set(0, 0, 0);
+          n.bodyRoot.position.set(0, 0, 0);
+          n.pos.y = n.baseY;
+          n.group.position.copy(n.pos);
+        }
+        continue;
+      }
       if (n.dead) {
         n.respawnTimer -= 0.016;
         n.bodyRoot.rotation.x += (Math.PI / 2 - n.bodyRoot.rotation.x) * 0.16;
@@ -1353,6 +1382,31 @@ export function buildWorld(scene) {
 
     // === POLICE OFFICERS AI: INTERVENE IN FIGHTS, ARREST CRIMINALS TO JAIL & CHASE WANTED PLAYER ===
     for (const cop of policeNPCs) {
+      if (cop.ragdollTimer > 0) {
+        cop.ragdollTimer -= 0.016;
+        if (cop.ragdollVel) {
+          cop.pos.x += cop.ragdollVel.x * 0.016;
+          cop.pos.y += cop.ragdollVel.y * 0.016;
+          cop.pos.z += cop.ragdollVel.z * 0.016;
+          cop.ragdollVel.y -= 20.0 * 0.016;
+          if (cop.pos.y <= cop.baseY) {
+            cop.pos.y = cop.baseY;
+            cop.ragdollVel.y = 0;
+            cop.ragdollVel.x *= 0.84;
+            cop.ragdollVel.z *= 0.84;
+            cop.group.rotation.x += (Math.PI / 2 - cop.group.rotation.x) * 0.25;
+          } else {
+            cop.group.rotation.x += 0.15;
+          }
+          cop.group.position.copy(cop.pos);
+        }
+        if (cop.ragdollTimer <= 0) {
+          cop.group.rotation.x = 0;
+          cop.pos.y = cop.baseY;
+          cop.group.position.copy(cop.pos);
+        }
+        continue;
+      }
       if (cop.arrestCooldown > 0) cop.arrestCooldown -= 0.016;
       const pWanted = playerRef && playerRef.active && playerRef.wantedLevel > 0 && !playerRef.inJail && !playerRef.isSwimming;
       const distPlayer = pWanted ? Math.hypot(playerRef.pos.x - cop.pos.x, playerRef.pos.z - cop.pos.z) : 999;
@@ -1475,6 +1529,27 @@ export function buildWorld(scene) {
     return { name: 'SUNSET BOULEVARD', sub: 'VICE LEONIDA' };
   }
 
+  function launchNPC(npc, vx, vy, vz, duration = 2.4) {
+    if (!npc || npc.dead) return;
+    npc.ragdollVel = new THREE.Vector3(vx, vy, vz);
+    npc.ragdollTimer = duration;
+    npc.hitFlash = 0.4;
+  }
+
+  function spawnEjectedDriver(x, z, heading) {
+    const leftX = Math.cos(heading);
+    const leftZ = -Math.sin(heading);
+    const ex = x + leftX * 2.1;
+    const ez = z + leftZ * 2.1;
+    const npc = createStreetNPC(ex, ez, false, streetNPCs.length, rand);
+    npc.aggroPlayer = true; // Angry driver pulled out of their car!
+    npc.ragdollVel = new THREE.Vector3(leftX * 5.2, 2.8, leftZ * 5.2);
+    npc.ragdollTimer = 1.1;
+    scene.add(npc.group);
+    streetNPCs.push(npc);
+    return npc;
+  }
+
   return {
     colliders,
     ramps,
@@ -1485,6 +1560,8 @@ export function buildWorld(scene) {
     streetNPCs,
     policeNPCs,
     policeStationInfo,
+    launchNPC,
+    spawnEjectedDriver,
     waterLevel: -0.18,
     setTimeOfDay,
     update,

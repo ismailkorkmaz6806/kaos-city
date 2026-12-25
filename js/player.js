@@ -999,19 +999,31 @@ export class PlayerCharacter {
     if (!blockedX) this.pos.x = nextX;
     if (!blockedZ) this.pos.z = nextZ;
 
-    // Solid body push-out against Street NPCs & Police Officers (no walking through people!)
+    // Solid body collision against Street NPCs & Police Officers (ZERO clipping + sprint shoulder-bump knockback!)
+    const horizRunSpd = Math.hypot(this.vel.x, this.vel.z);
     const pushOut = (list) => {
       if (!list) return;
       for (const npc of list) {
-        if (npc.dead) continue;
+        if (npc.dead || npc.arrested || (npc.ragdollTimer && npc.ragdollTimer > 0.3)) continue;
         const dx = this.pos.x - npc.pos.x;
         const dz = this.pos.z - npc.pos.z;
         const d = Math.hypot(dx, dz);
-        const minD = 0.78;
-        if (d > 0.001 && d < minD) {
-          const push = (minD - d) * 0.65;
-          this.pos.x += (dx / d) * push;
-          this.pos.z += (dz / d) * push;
+        const minD = 0.88;
+        if (d > 0.0001 && d < minD) {
+          const nx = dx / d;
+          const nz = dz / d;
+          const overlap = minD - d;
+          // Push player fully out of NPC cylinder & shove NPC slightly back so zero pass-through ever happens
+          this.pos.x += nx * overlap * 0.78;
+          this.pos.z += nz * overlap * 0.78;
+          npc.pos.x -= nx * overlap * 0.28;
+          npc.pos.z -= nz * overlap * 0.28;
+          npc.group.position.copy(npc.pos);
+          // Sprint-ramming into someone launches them backward!
+          if (horizRunSpd > 7.8 && world.launchNPC) {
+            world.launchNPC(npc, -nx * 6.5, 3.2, -nz * 6.5, 1.6);
+            npc.aggroPlayer = true;
+          }
         }
       }
     };

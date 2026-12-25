@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { buildWorld } from './world.js?v=35';
-import { PlayerCar } from './car.js?v=26';
+import { buildWorld } from './world.js?v=36';
+import { PlayerCar } from './car.js?v=36';
 import { createTrafficSystem } from './traffic.js?v=35';
-import { PlayerCharacter } from './player.js?v=35';
+import { PlayerCharacter } from './player.js?v=36';
 import { CarAudio } from './audio.js?v=32';
 import { GameHUD } from './hud.js?v=35';
 import { FallbackCanvasRenderer } from './fallback2d.js';
@@ -415,12 +415,27 @@ function resetCar() {
     car.setCockpitView(CAM_MODES[camModeIdx].id === 'cockpit');
     if (interactPrompt) interactPrompt.classList.add('hidden');
   }
+  car.restoreOwnCar();
   car.reset();
   mouseLookYaw = 0;
 }
 
+function findNearestTrafficCar() {
+  if (!isOnFoot || !traffic || !traffic.cars) return null;
+  let best = null;
+  let bestDist = 5.4;
+  for (const tc of traffic.cars) {
+    const d = Math.hypot(player.pos.x - tc.pos.x, player.pos.z - tc.pos.z);
+    if (d < bestDist) {
+      bestDist = d;
+      best = tc;
+    }
+  }
+  return best;
+}
+
 function toggleOnFoot() {
-  if (!gameStarted) return;
+  if (!gameStarted || player.inJail) return;
   if (!isOnFoot) {
     car.vel.multiplyScalar(0.15);
     car.isDrifting = false;
@@ -433,7 +448,38 @@ function toggleOnFoot() {
     mouseLookPitch = 0.14;
   } else {
     const distToCar = player.pos.distanceTo(car.pos);
-    if (distToCar < 6.5) {
+    const nearTraffic = findNearestTrafficCar();
+    const distToTraffic = nearTraffic
+      ? Math.hypot(player.pos.x - nearTraffic.pos.x, player.pos.z - nearTraffic.pos.z)
+      : Infinity;
+
+    if (nearTraffic && distToTraffic < distToCar) {
+      // CARJACK! Pull NPC driver out onto the street & steal their vehicle!
+      const vNames = {
+        police: '🚓 Polis Arabasını',
+        taxi: '🚕 Sarı Taksiyi',
+        bus: '🚌 Şehir Otobüsünü',
+        challenger: '🔥 Challenger\'ı',
+        sedan: '🚗 Aracı',
+      };
+      const vLabel = vNames[nearTraffic.vehicleType] || '🚗 Aracı';
+      world.spawnEjectedDriver(nearTraffic.pos.x, nearTraffic.pos.z, nearTraffic.heading);
+      car.hijackTrafficVehicle(nearTraffic);
+      player.exitOnFoot();
+      isOnFoot = false;
+      player.addWanted(nearTraffic.vehicleType === 'police' ? 2 : 1);
+      // Force chase view for non-Challenger hijacked vehicles
+      if (nearTraffic.vehicleType !== 'challenger' && CAM_MODES[camModeIdx].id === 'cockpit') {
+        setCameraMode(0);
+      } else {
+        car.setCockpitView(CAM_MODES[camModeIdx].id === 'cockpit');
+      }
+      mouseLookYaw = 0;
+      mouseLookPitch = 0;
+      if (interactPrompt) interactPrompt.classList.add('hidden');
+      if (crosshairEl) crosshairEl.classList.add('hidden');
+      showActionToast(`${vLabel} çaldın! Sürücüyü dışarı indirdin! (Kendi aracın için [R])`, 3.4);
+    } else if (distToCar < 6.5) {
       player.exitOnFoot();
       isOnFoot = false;
       car.setCockpitView(CAM_MODES[camModeIdx].id === 'cockpit');
@@ -931,6 +977,7 @@ function animate() {
         const bowl = findNearestByType(['pet_bowl']);
         const seat = findNearestByType(['lounger', 'sofa']);
         const table = findNearestByType(['fruit_table']);
+        const nearTraffic = findNearestTrafficCar();
         const distToCar = player.pos.distanceTo(car.pos);
         const hints = [];
 
@@ -943,7 +990,8 @@ function animate() {
           else if (bowl) hints.push(bowl.label);
           else if (seat) hints.push(seat.label);
           if (table) hints.push(table.label);
-          if (distToCar < 6.5) hints.push('[F] Araca Bin');
+          if (nearTraffic) hints.push('[F] Aracı Çal (Sürücüyü İndir) 🚗');
+          else if (distToCar < 6.5) hints.push('[F] Araca Bin');
           if (hints.length === 0) {
             if (player.isSwimming) {
               hints.push('YÜZÜYORSUN — Kumsala çıkıp [F] ile araca bin');
@@ -964,7 +1012,14 @@ function animate() {
       }
       world.update(elapsed, player.pos, player, onWorldEvent);
     } else {
-      car.update(dt, input, world, traffic.cars);
+      car.update(dt, input, world, traffic.cars, (npc, isCop) => {
+        player.addWanted(isCop ? 2 : 1);
+        showActionToast(isCop ? '🚨 Polise çarptın! (★★)' : '💥 Yayaya çarptın, savruldu! (★)', 2.0);
+      });
+      if (actionToastTimer > 0) {
+        actionToastTimer -= dt;
+        if (actionToastTimer <= 0 && actionToast) actionToast.classList.add('hidden');
+      }
       if (car.totalScore > lastDriftCashScore) {
         player.money += Math.floor((car.totalScore - lastDriftCashScore) * 0.25);
         lastDriftCashScore = car.totalScore;
