@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LEONIDA DRIVE — GTA 6 Tarzı 3D Araba Sürme</title>
+  <link rel="stylesheet" href="style.css?v=7" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three.module.min.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="game-container"></div>
+
+  <!-- Speed lines overlay for Nitro -->
+  <div id="nitro-overlay"></div>
+
+  <!-- WebGL Disabled Diagnostic Banner -->
+  <div id="webgl-warning" class="hidden">
+    ⚠️ Tarayıcıda 3D (WebGL) kapalı olduğu için tepeden 2.5D moddasın! Gerçek 3D ve Kokpit için Chrome'da <b>chrome://settings/system</b> → Donanım Hızlandırma'yı aç.
+  </div>
+
+  <!-- Start / Title Screen -->
+  <div id="start-screen">
+    <div class="start-card">
+      <div class="logo-badge">VICE LEONIDA // FREE ROAM</div>
+      <h1 class="game-title">LEONIDA <span>DRIVE</span></h1>
+      <p class="subtitle">GTA 6 atmosferinde açık dünya 3D araba sürme prototipi</p>
+      <div class="start-controls-grid">
+        <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> veya <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd><span>Sürüş</span></div>
+        <div><kbd>SPACE</kbd><span>El Freni / Drift</span></div>
+        <div><kbd>SHIFT</kbd><span>Nitro Boost</span></div>
+        <div><kbd>C</kbd><span>Kamera Değiştir</span></div>
+        <div><kbd>T</kbd><span>Gün Batımı / Gece / Gündüz</span></div>
+        <div><kbd>G</kbd><span>Araç Rengi Değiştir</span></div>
+      </div>
+      <button id="start-btn">SÜRÜŞE BAŞLA</button>
+    </div>
+  </div>
+
+  <!-- In-Game HUD -->
+  <div id="hud" class="hidden">
+    <!-- Top Left: Controls -->
+    <div id="controls-panel">
+      <div class="panel-header">
+        <span>KONTROLLER</span>
+        <span class="hint-key">[H] Gizle</span>
+      </div>
+      <div class="controls-list">
+        <div><b>WASD / Oklar</b> Sürüş</div>
+        <div><b>SPACE</b> Drift (El Freni)</div>
+        <div><b>SHIFT</b> Nitro Boost</div>
+        <div><b>C / 1-6</b> Kamera (<span id="cam-mode-label">1: GTA Takip</span>)</div>
+        <div><b>Q</b> Arkaya Bak (Dikiz)</div>
+        <div><b>Fare</b> 360° Döndür &amp; Zoom</div>
+        <div><b>T</b> Zaman (<span id="time-mode-label">Gün Batımı</span>)</div>
+        <div><b>G</b> Araç Rengi</div>
+        <div><b>R</b> Aracı Sıfırla</div>
+        <div><b>M</b> Ses (<span id="audio-label">Açık</span>)</div>
+      </div>
+    </div>
+
+    <!-- Top Right: District & Score -->
+    <div id="top-right-hud">
+      <div id="district-name">OCEAN DRIVE</div>
+      <div id="sub-district">VICE LEONIDA</div>
+      <div id="score-box">
+        <span class="score-label">DRİFT PUANI</span>
+        <span id="total-score">0</span>
+      </div>
+    </div>
+
+    <!-- Center Toast / Drift Combo -->
+    <div id="drift-popup" class="hidden">
+      <div class="drift-title">DRİFT!</div>
+      <div id="drift-points">+0</div>
+    </div>
+    <div id="air-popup" class="hidden">
+      <div class="air-title">STUNT JUMP!</div>
+      <div id="air-points">+250</div>
+    </div>
+
+    <!-- Bottom Left: GTA-style Minimap Radar -->
+    <div id="radar-wrapper">
+      <div id="radar-frame">
+        <canvas id="minimap" width="210" height="150"></canvas>
+        <div id="north-indicator">N</div>
+      </div>
+      <div id="bars-row">
+        <div class="bar-container">
+          <div class="bar-label">NİTRO</div>
+          <div class="bar-track">
+            <div id="nitro-bar-fill"></div>
+          </div>
+        </div>
+        <div class="bar-container">
+          <div class="bar-label">ARAÇ</div>
+          <div class="bar-track">
+            <div id="health-bar-fill"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Center: Quick Camera Switcher Bar -->
+    <div id="cam-bar">
+      <button class="cam-pill active" data-cam="0">1 Takip</button>
+      <button class="cam-pill" data-cam="1">2 Geniş</button>
+      <button class="cam-pill" data-cam="2">3 Kokpit (İç)</button>
+      <button class="cam-pill" data-cam="3">4 Kaput</button>
+      <button class="cam-pill" data-cam="4">5 Sinematik</button>
+      <button class="cam-pill" data-cam="5">6 Helikopter</button>
+    </div>
+
+    <!-- Bottom Right: Neon Speedometer -->
+    <div id="speedo-panel">
+      <div class="speedo-top">
+        <div id="gear-badge">1</div>
+        <div class="speed-readout">
+          <span id="speed-value">0</span>
+          <span class="speed-unit">KM/H</span>
+        </div>
+      </div>
+      <div class="rpm-track">
+        <div id="rpm-fill"></div>
+      </div>
+      <div class="quick-actions">
+        <button id="btn-cam" title="Kamera (C)">CAM</button>
+        <button id="btn-time" title="Zaman (T)">ZAMAN</button>
+        <button id="btn-color" title="Renk (G)">RENK</button>
+        <button id="btn-reset" title="Sıfırla (R)">SIFIRLA</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js?v=19"></script>
+</body>
+</html>

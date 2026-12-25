@@ -1,0 +1,515 @@
+import * as THREE from 'three';
+import { buildWorld } from './world.js';
+import { PlayerCar } from './car.js';
+import { createTrafficSystem } from './traffic.js';
+import { CarAudio } from './audio.js';
+import { GameHUD } from './hud.js';
+import { FallbackCanvasRenderer } from './fallback2d.js';
+
+// Renderer & Scene (tries WebGL 3D first, falls back cleanly to 2.5D Canvas if GPU/WebGL is disabled)
+const container = document.getElementById('game-container');
+let renderer = null;
+let fallbackRenderer = null;
+let useWebGL = false;
+
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+  useWebGL = true;
+} catch {
+  try {
+    renderer = new THREE.WebGLRenderer({ antialias: false, failIfMajorPerformanceCaveat: false });
+    useWebGL = true;
+  } catch (err) {
+    console.warn('WebGL devre dışı, 2.5D Canvas motoru başlatılıyor:', err);
+    fallbackRenderer = new FallbackCanvasRenderer(container);
+    useWebGL = false;
+  }
+}
+
+if (useWebGL) {
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.18;
+  container.appendChild(renderer.domElement);
+}
+
+if (!useWebGL) {
+  const warn = document.getElementById('webgl-warning');
+  if (warn) warn.classList.remove('hidden');
+}
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.08, 1400);
+
+// High-Dynamic-Range Procedural 360° Sky & City Bounce PMREM Environment Map (60 FPS)
+let pmremGen = null;
+let currentEnvRT = null;
+if (useWebGL) {
+  pmremGen = new THREE.PMREMGenerator(renderer);
+  pmremGen.compileEquirectangularShader();
+}
+
+function updateEnvironmentReflections(mode) {
+  if (!pmremGen) return;
+  const presets = {
+    sunset: {
+      exposure: 0.96,
+      stops: ['#120628', '#3c1458', '#a62c6a', '#ff6b72', '#ffc278', '#22172c'],
+      sunColor: 0xffe4a8, sunIntensity: 4.5,
+      neonA: 0xff3ea5, neonB: 0x26f0ff,
+    },
+    night: {
+      exposure: 1.08,
+      stops: ['#03030c', '#0b0822', '#1d103b', '#3a1554', '#181026', '#080710'],
+      sunColor: 0x88aaff, sunIntensity: 2.0,
+      neonA: 0xff2ea6, neonB: 0x00f5ff,
+    },
+    day: {
+      exposure: 0.88,
+      stops: ['#0b5fc2', '#2f98f5', '#7fd4ff', '#d6f2ff', '#f7fbff', '#3a4252'],
+      sunColor: 0xffffff, sunIntensity: 4.8,
+      neonA: 0xeaf7ff, neonB: 0xb8e4ff,
+    },
+  };
+  const cfg = presets[mode] || presets.sunset;
+  renderer.toneMappingExposure = cfg.exposure;
+
+  const envScene = new THREE.Scene();
+  const skyC = document.createElement('canvas');
+  skyC.width = 64;
+  skyC.height = 256;
+  const sctx = skyC.getContext('2d');
+  const grad = sctx.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0.0, cfg.stops[0]);
+  grad.addColorStop(0.24, cfg.stops[1]);
+  grad.addColorStop(0.42, cfg.stops[2]);
+  grad.addColorStop(0.50, cfg.stops[3]);
+  grad.addColorStop(0.55, cfg.stops[4]);
+  grad.addColorStop(1.0, cfg.stops[5]);
+  sctx.fillStyle = grad;
+  sctx.fillRect(0, 0, 64, 256);
+  const skyTex = new THREE.CanvasTexture(skyC);
+  skyTex.colorSpace = THREE.SRGBColorSpace;
+
+  const dome = new THREE.Mesh(
+    new THREE.SphereGeometry(30, 24, 16),
+    new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide })
+  );
+  envScene.add(dome);
+
+  const sunMat = new THREE.MeshBasicMaterial({ color: cfg.sunColor });
+  sunMat.color.multiplyScalar(cfg.sunIntensity);
+  const sunMesh = new THREE.Mesh(new THREE.CircleGeometry(3.2, 24), sunMat);
+  sunMesh.position.set(16, 7.5, -10);
+  sunMesh.lookAt(0, 0, 0);
+  envScene.add(sunMesh);
+
+  const cardGeo = new THREE.PlaneGeometry(14, 4);
+  const addCard = (hex, mult, x, y, z) => {
+    const m = new THREE.MeshBasicMaterial({ color: hex, side: THREE.DoubleSide });
+    m.color.multiplyScalar(mult);
+    const mesh = new THREE.Mesh(cardGeo, m);
+    mesh.position.set(x, y, z);
+    mesh.lookAt(0, 0, 0);
+    envScene.add(mesh);
+  };
+  addCard(cfg.neonA, 2.2, -16, 3.5, 4);
+  addCard(cfg.neonB, 2.2, 16, 3.5, 8);
+
+  if (currentEnvRT) currentEnvRT.dispose();
+  currentEnvRT = pmremGen.fromScene(envScene, 0.03);
+  scene.environment = currentEnvRT.texture;
+  skyTex.dispose();
+}
+
+updateEnvironmentReflections('sunset');
+
+// Build GTA 6 / Vice Leonida world, car, traffic, audio, HUD
+const world = buildWorld(scene);
+const car = new PlayerCar(scene);
+const traffic = createTrafficSystem(scene, world.roadCoords, 22);
+const audio = new CarAudio();
+const hud = new GameHUD();
+
+// Input State
+const input = {
+  forward: false,
+  backward: false,
+  left: false,
+  right: false,
+  handbrake: false,
+  nitro: false,
+};
+
+let gameStarted = false;
+
+// 6 GTA 6 Style Camera Modes (C to cycle, or keys 1-6 directly!)
+const CAM_MODES = [
+  { id: 'chase',    label: '1: GTA Takip',   dist: 6.8,  height: 2.15, lookAhead: 8.5,  fov: 62 },
+  { id: 'far',      label: '2: Geniş',       dist: 10.6, height: 3.45, lookAhead: 10.0, fov: 65 },
+  { id: 'cockpit',  label: '3: Kokpit (İç)', dist: 0.0,  height: 1.18, lookAhead: 24.0, fov: 64 },
+  { id: 'hood',     label: '4: Kaput',       dist: -0.35, height: 1.48, lookAhead: 24.0, fov: 72 },
+  { id: 'cinematic',label: '5: Sinematik',   dist: 8.2,  height: 1.9,  lookAhead: 1.5,  fov: 52 },
+  { id: 'chopper',  label: '6: Helikopter',  dist: 7.5,  height: 22.0, lookAhead: 4.0,  fov: 58 },
+];
+let camModeIdx = 0;
+
+// Mouse orbit offset (drag mouse to orbit 360° horizontally & vertically, scroll to zoom!)
+let mouseLookYaw = 0;
+let mouseLookPitch = 0;
+let camZoomOffset = 0;
+let isDraggingMouse = false;
+let lastMouseX = 0;
+let lastMouseY = 0;
+let lookBackHeld = false;
+
+// Time of Day cycle
+const TIME_MODES = [
+  { id: 'sunset', label: 'Gün Batımı' },
+  { id: 'night', label: 'Neon Gece' },
+  { id: 'day', label: 'Gündüz' },
+];
+let timeModeIdx = 0;
+
+function setCameraMode(idx) {
+  camModeIdx = ((idx % CAM_MODES.length) + CAM_MODES.length) % CAM_MODES.length;
+  const mode = CAM_MODES[camModeIdx];
+  car.setCockpitView(mode.id === 'cockpit');
+  hud.setCamLabel(mode.label);
+  document.querySelectorAll('.cam-pill').forEach((btn, i) => {
+    btn.classList.toggle('active', i === camModeIdx);
+  });
+}
+
+function cycleCamera() {
+  setCameraMode(camModeIdx + 1);
+}
+
+function cycleTimeOfDay() {
+  timeModeIdx = (timeModeIdx + 1) % TIME_MODES.length;
+  const mode = TIME_MODES[timeModeIdx];
+  world.setTimeOfDay(mode.id);
+  updateEnvironmentReflections(mode.id);
+  if (fallbackRenderer) fallbackRenderer.setTimeOfDay(mode.id);
+  hud.setTimeLabel(mode.label);
+}
+
+function cycleCarColor() {
+  car.cycleColor();
+}
+
+function resetCar() {
+  car.reset();
+  mouseLookYaw = 0;
+}
+
+// Start button
+const startScreen = document.getElementById('start-screen');
+const hudEl = document.getElementById('hud');
+function startGame() {
+  if (gameStarted) return;
+  startScreen.classList.add('hidden');
+  hudEl.classList.remove('hidden');
+  gameStarted = true;
+  try {
+    audio.init();
+  } catch (e) {
+    console.warn('Audio init skipped:', e);
+  }
+}
+
+document.getElementById('start-btn').addEventListener('click', startGame);
+
+// HUD Quick Action Buttons
+document.getElementById('btn-cam').addEventListener('click', cycleCamera);
+document.getElementById('btn-time').addEventListener('click', cycleTimeOfDay);
+document.getElementById('btn-color').addEventListener('click', cycleCarColor);
+document.getElementById('btn-reset').addEventListener('click', resetCar);
+document.querySelectorAll('.cam-pill').forEach((btn) => {
+  btn.addEventListener('click', () => setCameraMode(Number(btn.dataset.cam)));
+});
+
+// Keyboard Listeners
+window.addEventListener('keydown', (e) => {
+  if (!gameStarted && (e.code === 'Enter' || e.code === 'Space')) {
+    startGame();
+    return;
+  }
+
+  switch (e.code) {
+    case 'KeyW':
+    case 'ArrowUp':
+      input.forward = true;
+      break;
+    case 'KeyS':
+    case 'ArrowDown':
+      input.backward = true;
+      break;
+    case 'KeyA':
+    case 'ArrowLeft':
+      input.left = true;
+      break;
+    case 'KeyD':
+    case 'ArrowRight':
+      input.right = true;
+      break;
+    case 'Space':
+      input.handbrake = true;
+      break;
+    case 'ShiftLeft':
+    case 'ShiftRight':
+      input.nitro = true;
+      break;
+    case 'KeyC':
+      cycleCamera();
+      break;
+    case 'Digit1': setCameraMode(0); break;
+    case 'Digit2': setCameraMode(1); break;
+    case 'Digit3': setCameraMode(2); break;
+    case 'Digit4': setCameraMode(3); break;
+    case 'Digit5': setCameraMode(4); break;
+    case 'Digit6': setCameraMode(5); break;
+    case 'KeyQ':
+    case 'KeyV':
+      lookBackHeld = true;
+      break;
+    case 'KeyT':
+      cycleTimeOfDay();
+      break;
+    case 'KeyG':
+      cycleCarColor();
+      break;
+    case 'KeyR':
+      resetCar();
+      break;
+    case 'KeyM': {
+      try { audio.init(); } catch {}
+      const on = audio.toggleMute();
+      hud.setAudioLabel(on);
+      break;
+    }
+    case 'KeyH':
+      hud.toggleControlsHint();
+      break;
+  }
+});
+
+window.addEventListener('keyup', (e) => {
+  switch (e.code) {
+    case 'KeyW':
+    case 'ArrowUp':
+      input.forward = false;
+      break;
+    case 'KeyS':
+    case 'ArrowDown':
+      input.backward = false;
+      break;
+    case 'KeyA':
+    case 'ArrowLeft':
+      input.left = false;
+      break;
+    case 'KeyD':
+    case 'ArrowRight':
+      input.right = false;
+      break;
+    case 'Space':
+      input.handbrake = false;
+      break;
+    case 'ShiftLeft':
+    case 'ShiftRight':
+      input.nitro = false;
+      break;
+    case 'KeyQ':
+    case 'KeyV':
+      lookBackHeld = false;
+      break;
+  }
+});
+
+// Mouse drag to orbit camera 360° (horizontal & vertical) + scroll wheel zoom
+const activeCanvas = useWebGL ? renderer.domElement : fallbackRenderer.canvas;
+activeCanvas.addEventListener('mousedown', (e) => {
+  if (!gameStarted) return;
+  isDraggingMouse = true;
+  lastMouseX = e.clientX;
+  lastMouseY = e.clientY;
+});
+window.addEventListener('mouseup', () => {
+  isDraggingMouse = false;
+});
+window.addEventListener('mousemove', (e) => {
+  if (!isDraggingMouse) return;
+  const dx = e.clientX - lastMouseX;
+  const dy = e.clientY - lastMouseY;
+  lastMouseX = e.clientX;
+  lastMouseY = e.clientY;
+  mouseLookYaw -= dx * 0.0065;
+  mouseLookPitch = THREE.MathUtils.clamp(mouseLookPitch + dy * 0.005, -0.35, 0.85);
+});
+activeCanvas.addEventListener('wheel', (e) => {
+  if (!gameStarted) return;
+  camZoomOffset = THREE.MathUtils.clamp(camZoomOffset + e.deltaY * 0.004, -2.5, 6.0);
+}, { passive: true });
+
+// Resize handling
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  if (useWebGL) {
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  }
+});
+
+// Camera tracking vectors
+const camPos = new THREE.Vector3(270, 6, 152);
+const camLookTarget = new THREE.Vector3(270, 1.5, 140);
+let smoothedCamHeading = car.heading;
+
+function updateCamera(dt, elapsed) {
+  if (!gameStarted) {
+    const angle = elapsed * 0.25 + 0.6;
+    camera.position.set(
+      car.pos.x + Math.sin(angle) * 9.5,
+      car.pos.y + 3.2,
+      car.pos.z + Math.cos(angle) * 9.5
+    );
+    camera.lookAt(car.pos.x, car.pos.y + 1.0, car.pos.z);
+    return;
+  }
+
+  const mode = CAM_MODES[camModeIdx];
+
+  if (!isDraggingMouse && Math.abs(car.forwardSpeed) > 3 && mode.id !== 'cinematic') {
+    mouseLookYaw *= Math.exp(-3.2 * dt);
+    mouseLookPitch *= Math.exp(-3.2 * dt);
+  }
+
+  let diff = car.heading - smoothedCamHeading;
+  while (diff > Math.PI) diff -= Math.PI * 2;
+  while (diff < -Math.PI) diff += Math.PI * 2;
+  const followRate = (mode.id === 'hood' || mode.id === 'bumper') ? 22 : 7.0;
+  smoothedCamHeading += diff * Math.min(1, followRate * dt);
+
+  const speedRatio = Math.min(1, car.speedKmh / 240);
+  const targetFov = mode.fov + speedRatio * 14 + (car.isNitro ? 11 : 0);
+  camera.fov += (targetFov - camera.fov) * Math.min(1, 6 * dt);
+  camera.updateProjectionMatrix();
+
+  const carFwdX = Math.sin(car.heading);
+  const carFwdZ = Math.cos(car.heading);
+
+  if (mode.id === 'cockpit') {
+    // AAA Driver's Eye POV with Speed-Based Micro-Shake, G-Force Lean & Collision Jolt!
+    const leftX = Math.cos(car.heading);
+    const leftZ = -Math.sin(car.heading);
+
+    const shakeAmp = 0.0012 + speedRatio * 0.0065 + (car.isNitro ? 0.006 : 0) + (car.collisionImpact > 4 ? 0.025 : 0);
+    const shakeX = Math.sin(elapsed * 43.0) * shakeAmp;
+    const shakeY = Math.cos(elapsed * 57.0) * shakeAmp * 0.85;
+    const gPullback = (car.isNitro ? -0.045 : 0) - speedRatio * 0.02;
+    const gLean = THREE.MathUtils.clamp(car.lateralSpeed * 0.0035, -0.045, 0.045);
+
+    const seatForward = -0.24 + gPullback;
+    const seatLeft = 0.33 + gLean + shakeX;
+    const eyeX = car.pos.x + carFwdX * seatForward + leftX * seatLeft;
+    const eyeY = car.pos.y + 0.945 + shakeY;
+    const eyeZ = car.pos.z + carFwdZ * seatForward + leftZ * seatLeft;
+    camera.position.set(eyeX, eyeY, eyeZ);
+
+    const lookAngle = car.heading + mouseLookYaw + (lookBackHeld ? Math.PI : 0);
+    const lx = Math.sin(lookAngle);
+    const lz = Math.cos(lookAngle);
+    camera.lookAt(
+      eyeX + lx * 26 - leftX * 0.56,
+      eyeY - 2.19 - mouseLookPitch * 6 + shakeY * 4.0,
+      eyeZ + lz * 26 - leftZ * 0.56
+    );
+  } else if (mode.id === 'hood') {
+    const dirSign = lookBackHeld ? -1 : 1;
+    const offsetZ = 0.35;
+    camera.position.set(
+      car.pos.x + carFwdX * offsetZ * dirSign,
+      car.pos.y + mode.height,
+      car.pos.z + carFwdZ * offsetZ * dirSign
+    );
+    camera.lookAt(
+      car.pos.x + carFwdX * 26 * dirSign,
+      car.pos.y + 1.25,
+      car.pos.z + carFwdZ * 26 * dirSign
+    );
+  } else if (mode.id === 'cinematic') {
+    // GTA Cinematic sweeping camera that glides dramatically around the car
+    const sweepAngle = smoothedCamHeading + Math.sin(elapsed * 0.35) * 1.15 + 0.55 + mouseLookYaw;
+    const cx = Math.sin(sweepAngle);
+    const cz = Math.cos(sweepAngle);
+    const d = mode.dist + camZoomOffset;
+    const desiredPos = new THREE.Vector3(
+      car.pos.x + cx * d,
+      car.pos.y + mode.height + Math.sin(elapsed * 0.5) * 0.5 + mouseLookPitch * 3.0,
+      car.pos.z + cz * d
+    );
+    camPos.lerp(desiredPos, Math.min(1, 5.5 * dt));
+    camera.position.copy(camPos);
+    camLookTarget.lerp(new THREE.Vector3(car.pos.x, car.pos.y + 0.95, car.pos.z), Math.min(1, 8 * dt));
+    camera.lookAt(camLookTarget);
+  } else {
+    // Chase / Far / Chopper cameras with Look-Back (Q/V) + Mouse Orbit + Zoom
+    const lookBackOffset = lookBackHeld ? Math.PI : 0;
+    const viewAngle = smoothedCamHeading + mouseLookYaw + lookBackOffset;
+    const fwdX = Math.sin(viewAngle);
+    const fwdZ = Math.cos(viewAngle);
+
+    const dynamicDist = Math.max(3.5, mode.dist + camZoomOffset + speedRatio * 1.6 + (car.isNitro ? 1.3 : 0));
+    const pitchHeight = mode.id === 'chopper' ? 0 : mouseLookPitch * 4.5;
+    const desiredPos = new THREE.Vector3(
+      car.pos.x - fwdX * dynamicDist,
+      Math.max(0.7, car.pos.y + mode.height + pitchHeight + speedRatio * 0.35),
+      car.pos.z - fwdZ * dynamicDist
+    );
+
+    camPos.lerp(desiredPos, Math.min(1, (lookBackHeld ? 20 : 10) * dt));
+    camera.position.copy(camPos);
+
+    const targetOffset = lookBackHeld ? -mode.lookAhead : mode.lookAhead;
+    const desiredTarget = new THREE.Vector3(
+      car.pos.x + fwdX * targetOffset,
+      car.pos.y + (mode.id === 'chopper' ? 0.5 : 1.15),
+      car.pos.z + fwdZ * targetOffset
+    );
+    camLookTarget.lerp(desiredTarget, Math.min(1, 14 * dt));
+    camera.lookAt(camLookTarget);
+  }
+}
+
+// Main Loop
+const clock = new THREE.Clock();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, clock.getDelta());
+  const elapsed = clock.elapsedTime;
+
+  if (gameStarted) {
+    car.update(dt, input, world, traffic.cars);
+    traffic.update(dt, car.pos);
+    audio.update(car);
+    hud.update(dt, car, world, traffic.cars);
+  } else {
+    traffic.update(dt, car.pos);
+  }
+
+  world.update(elapsed, car.pos);
+
+  if (useWebGL) {
+    updateCamera(dt, elapsed);
+    renderer.render(scene, camera);
+  } else {
+    fallbackRenderer.render(car, world, traffic.cars, elapsed, CAM_MODES[camModeIdx].id);
+  }
+}
+
+animate();
