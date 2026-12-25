@@ -55,9 +55,12 @@ export class PlayerCar {
     this.wheels = [];
     this.frontWheelPivots = [];
     this.glbPaintMaterials = [];
+    this.glbRimMaterials = [];
     this.glbBrakeMaterials = [];
     this.glbGlassMaterials = [];
     this.glbRoughInteriorMeshes = [];
+    this.interiorSeatMats = [];
+    this.interiorDashMats = [];
     this.interiorRoot = null;
     this.steeringWheel = null;
     this.rpmNeedle = null;
@@ -345,6 +348,11 @@ export class PlayerCar {
               if ('clearcoatRoughness' in m) m.clearcoatRoughness = 1.0;
               if ('envMapIntensity' in m) {
                 const nm = m.name || '';
+                if (nm === 'XJ_SeatLeather_Tan') {
+                  if (!this.interiorSeatMats.includes(m)) this.interiorSeatMats.push(m);
+                } else if (nm === 'V2_Leather' || nm === 'XJ_PlasticMatteBlack') {
+                  if (!this.interiorDashMats.includes(m)) this.interiorDashMats.push(m);
+                }
                 if (nm === 'V2_FabricHeadliner' || nm === 'XJ_CarpetAnthracite' || nm === 'V2_Carpet' || nm === 'XJ_RedStitch' || nm === 'V2_StitchStrip') {
                   m.envMapIntensity = 0.14;
                 } else if (nm === 'XJ_PlasticMatteBlack' || nm.startsWith('V2_Plastic') || nm === 'V2_MatteBlackTrim') {
@@ -820,6 +828,9 @@ export class PlayerCar {
               if (mat.name === 'Material__298' || mat.name === 'Material__300') {
                 this.glbRoughInteriorMeshes.push(child);
               }
+              if (mat.name === 'Material__290' || mat.name === 'Material__291') {
+                if (!this.glbRimMaterials.includes(mat)) this.glbRimMaterials.push(mat);
+              }
               if (mat.name === 'TaillightLED') {
                 this.glbBrakeMaterials.push(mat);
               }
@@ -865,11 +876,51 @@ export class PlayerCar {
   cycleColor() {
     this.colorIndex = (this.colorIndex + 1) % CAR_COLORS.length;
     const hex = CAR_COLORS[this.colorIndex].hex;
+    this.setPaintColor(hex);
+    return CAR_COLORS[this.colorIndex].name;
+  }
+
+  setPaintColor(hex) {
     this.paintMat.color.setHex(hex);
     for (const m of this.glbPaintMaterials) {
       m.color.setHex(hex);
     }
-    return CAR_COLORS[this.colorIndex].name;
+  }
+
+  setSeatColor(hex, keepOriginalMap = false) {
+    for (const m of this.interiorSeatMats) {
+      if (!m.userData.origMap && m.map) m.userData.origMap = m.map;
+      if (keepOriginalMap) {
+        m.map = m.userData.origMap || m.map;
+        m.color.setHex(0xffffff);
+      } else {
+        // Keep leather normal & roughness maps, use solid base color so any color (cream, red, gray, black, navy) is pure!
+        m.map = null;
+        m.color.setHex(hex);
+      }
+      m.needsUpdate = true;
+    }
+  }
+
+  setDashColor(hex, keepOriginalMap = false) {
+    for (const m of this.interiorDashMats) {
+      if (!m.userData.origMap && m.map) m.userData.origMap = m.map;
+      if (keepOriginalMap) {
+        m.map = m.userData.origMap || m.map;
+        m.color.setHex(0xffffff);
+      } else {
+        m.map = null;
+        m.color.setHex(hex);
+      }
+      m.needsUpdate = true;
+    }
+  }
+
+  setRimColor(hex) {
+    for (const m of this.glbRimMaterials) {
+      m.color.setHex(hex);
+      m.needsUpdate = true;
+    }
   }
 
   reset() {

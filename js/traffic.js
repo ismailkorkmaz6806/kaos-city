@@ -173,20 +173,20 @@ class TrafficCar {
   }
 }
 
-export function createTrafficSystem(scene, roadCoords, count = 20) {
+export function createTrafficSystem(scene, roadCoords, count = 16) {
   const cars = [];
   let chalIdx = 0;
   for (let i = 0; i < count; i++) {
-    // Make ~45% of roaming traffic cars our Dodge Challenger in distinct colors!
-    const isChallenger = (i % 2 === 0) && chalIdx < 9;
+    // 6 lightweight Dodge Challengers in distinct colors + 10 regular cars (locked 60 FPS!)
+    const isChallenger = (i % 2 === 0) && chalIdx < 6;
     cars.push(new TrafficCar(scene, roadCoords, isChallenger, chalIdx));
     if (isChallenger) chalIdx++;
   }
 
-  // Load vice_supercar.glb ONCE and clone onto selected traffic cars (fast, cached!)
+  // Load lightweight 830KB traffic_challenger.glb ONCE (25x lighter than player GLB -> zero lag!)
   const loader = new GLTFLoader();
   loader.load(
-    './models/vice_supercar.glb?v=4',
+    './models/traffic_challenger.glb?v=1',
     (gltf) => {
       for (const c of cars) {
         if (c.useChallenger) {

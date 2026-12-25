@@ -25,47 +25,192 @@ export const WORLD_CONFIG = {
 
 function createRoadTexture() {
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
+  canvas.width = 512;
+  canvas.height = 512;
   const ctx = canvas.getContext('2d');
 
-  ctx.fillStyle = '#242630';
-  ctx.fillRect(0, 0, 256, 256);
+  // Realistic dark weathered asphalt base
+  ctx.fillStyle = '#23262e';
+  ctx.fillRect(0, 0, 512, 512);
 
-  // Subtle asphalt grain
-  for (let i = 0; i < 1800; i++) {
-    const x = Math.random() * 256;
-    const y = Math.random() * 256;
-    const v = 30 + Math.floor(Math.random() * 24);
-    ctx.fillStyle = `rgb(${v},${v},${v + 6})`;
+  // Subtle darker tire-wear tracks in the 4 lanes
+  const tracks = [68, 128, 178, 224, 288, 334, 384, 444];
+  for (const tx of tracks) {
+    const g = ctx.createLinearGradient(tx - 16, 0, tx + 16, 0);
+    g.addColorStop(0, 'rgba(12,14,18,0)');
+    g.addColorStop(0.5, 'rgba(12,14,18,0.28)');
+    g.addColorStop(1, 'rgba(12,14,18,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(tx - 16, 0, 32, 512);
+  }
+
+  // Fine asphalt mineral aggregate grain
+  for (let i = 0; i < 6500; i++) {
+    const x = Math.random() * 512;
+    const y = Math.random() * 512;
+    const v = 24 + Math.floor(Math.random() * 34);
+    ctx.fillStyle = `rgb(${v},${v + 1},${v + 4})`;
     ctx.fillRect(x, y, 2, 2);
   }
 
-  // Side white lines
-  ctx.fillStyle = 'rgba(255,255,255,0.65)';
-  ctx.fillRect(10, 0, 4, 256);
-  ctx.fillRect(242, 0, 4, 256);
+  // Subtle asphalt tar seams / weathering
+  ctx.strokeStyle = 'rgba(14,15,20,0.45)';
+  ctx.lineWidth = 2;
+  for (let i = 0; i < 4; i++) {
+    const sy = Math.floor(Math.random() * 512);
+    ctx.beginPath();
+    ctx.moveTo(20, sy);
+    ctx.lineTo(492, sy + (Math.random() - 0.5) * 14);
+    ctx.stroke();
+  }
 
-  // Double yellow center line
-  ctx.fillStyle = '#f7c948';
-  ctx.fillRect(123, 0, 4, 256);
-  ctx.fillRect(129, 0, 4, 256);
+  // Gutter concrete strips along curbs
+  ctx.fillStyle = '#3d414a';
+  ctx.fillRect(0, 0, 14, 512);
+  ctx.fillRect(498, 0, 14, 512);
+
+  // Crisp white shoulder lines
+  ctx.fillStyle = 'rgba(242,245,250,0.82)';
+  ctx.fillRect(22, 0, 7, 512);
+  ctx.fillRect(483, 0, 7, 512);
+
+  // Double yellow centerlines
+  ctx.fillStyle = '#f2be35';
+  ctx.fillRect(247, 0, 6, 512);
+  ctx.fillRect(259, 0, 6, 512);
 
   // Dashed lane dividers
-  ctx.fillStyle = 'rgba(255,255,255,0.55)';
-  for (let y = 0; y < 256; y += 64) {
-    ctx.fillRect(66, y, 3, 32);
-    ctx.fillRect(187, y, 3, 32);
+  ctx.fillStyle = 'rgba(238,242,248,0.72)';
+  for (let y = 16; y < 512; y += 96) {
+    ctx.fillRect(134, y, 5, 48);
+    ctx.fillRect(373, y, 5, 48);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.anisotropy = 8;
   return tex;
 }
 
-function createBuildingTexture(baseColor, accentColor, isNightLit = true) {
+function createIntersectionTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#22252d';
+  ctx.fillRect(0, 0, 256, 256);
+
+  for (let i = 0; i < 2200; i++) {
+    const v = 24 + Math.floor(Math.random() * 26);
+    ctx.fillStyle = `rgb(${v},${v + 1},${v + 3})`;
+    ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+  }
+
+  // Realistic zebra crosswalks on all 4 approaches
+  ctx.fillStyle = 'rgba(235,238,244,0.78)';
+  for (let i = 22; i < 234; i += 20) {
+    ctx.fillRect(i, 6, 11, 24);
+    ctx.fillRect(i, 226, 11, 24);
+    ctx.fillRect(6, i, 24, 11);
+    ctx.fillRect(226, i, 24, 11);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function createSidewalkTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#7e818a';
+  ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 2000; i++) {
+    const v = 105 + Math.floor(Math.random() * 32);
+    ctx.fillStyle = `rgb(${v},${v},${v + 4})`;
+    ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+  }
+  // Concrete sidewalk paving tile joints
+  ctx.strokeStyle = 'rgba(48,50,58,0.55)';
+  ctx.lineWidth = 2;
+  for (let p = 0; p < 256; p += 64) {
+    ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, 256); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(256, p); ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(8, 8);
+  return tex;
+}
+
+function createHouseTexture(wallHex, trimHex) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+
+  // Warm stucco exterior wall
+  ctx.fillStyle = wallHex;
+  ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 1600; i++) {
+    ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)';
+    ctx.fillRect(Math.random() * 256, Math.random() * 256, 3, 3);
+  }
+
+  // Stone plinth foundation + mid-floor molding
+  ctx.fillStyle = 'rgba(40,36,34,0.32)';
+  ctx.fillRect(0, 232, 256, 24);
+  ctx.fillStyle = trimHex;
+  ctx.fillRect(0, 124, 256, 8);
+  ctx.fillRect(0, 0, 256, 10);
+
+  // Upper floor framed windows with warm interior light & curtains
+  for (const wx of [26, 102, 178]) {
+    ctx.fillStyle = trimHex;
+    ctx.fillRect(wx - 4, 34, 56, 66);
+    const lit = Math.random() > 0.3;
+    ctx.fillStyle = lit ? '#ffdfa0' : '#263348';
+    ctx.fillRect(wx, 38, 48, 58);
+    // Window mullions + sill
+    ctx.fillStyle = trimHex;
+    ctx.fillRect(wx + 22, 38, 4, 58);
+    ctx.fillRect(wx, 66, 48, 4);
+    ctx.fillRect(wx - 7, 98, 62, 6);
+  }
+
+  // Ground floor: garage door on left + entrance doorway + living-room window on right
+  ctx.fillStyle = '#d8d4cc';
+  ctx.fillRect(20, 152, 86, 88);
+  ctx.strokeStyle = 'rgba(60,60,65,0.45)';
+  ctx.lineWidth = 2;
+  for (let gy = 170; gy < 236; gy += 18) {
+    ctx.beginPath(); ctx.moveTo(20, gy); ctx.lineTo(106, gy); ctx.stroke();
+  }
+  // Entry door
+  ctx.fillStyle = '#4a3228';
+  ctx.fillRect(126, 162, 36, 78);
+  ctx.fillStyle = '#ffd996';
+  ctx.fillRect(134, 172, 20, 24);
+  // Living-room window
+  ctx.fillStyle = trimHex;
+  ctx.fillRect(178, 154, 58, 56);
+  ctx.fillStyle = '#ffe4a8';
+  ctx.fillRect(182, 158, 50, 48);
+  ctx.fillStyle = trimHex;
+  ctx.fillRect(205, 158, 4, 48);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createBuildingTexture(baseColor, accentColor, isGlassTower = false) {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 512;
@@ -74,36 +219,61 @@ function createBuildingTexture(baseColor, accentColor, isNightLit = true) {
   ctx.fillStyle = baseColor;
   ctx.fillRect(0, 0, 256, 512);
 
-  // Subtle vertical architectural ribs
-  ctx.fillStyle = 'rgba(0,0,0,0.12)';
-  for (let x = 0; x < 256; x += 32) {
-    ctx.fillRect(x, 0, 4, 512);
+  // Subtle concrete/stucco surface variation
+  for (let i = 0; i < 1800; i++) {
+    ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.05)';
+    ctx.fillRect(Math.random() * 256, Math.random() * 512, 3, 3);
   }
 
-  // Windows grid
-  const cols = 6;
-  const rows = 16;
-  const padX = 10;
-  const padY = 10;
+  // Architectural columns & floor ledges
+  ctx.fillStyle = isGlassTower ? 'rgba(18,24,36,0.55)' : 'rgba(0,0,0,0.14)';
+  for (let x = 0; x < 256; x += 42) {
+    ctx.fillRect(x, 0, 5, 512);
+  }
+
+  const cols = isGlassTower ? 6 : 5;
+  const rows = isGlassTower ? 18 : 12;
+  const padX = isGlassTower ? 6 : 12;
+  const padY = isGlassTower ? 8 : 14;
   const winW = (256 - padX * (cols + 1)) / cols;
   const winH = (512 - padY * (rows + 1)) / rows;
 
   for (let r = 0; r < rows; r++) {
+    // Horizontal floor slab band
+    const rowY = padY + r * (winH + padY);
+    if (!isGlassTower) {
+      ctx.fillStyle = 'rgba(255,255,255,0.16)';
+      ctx.fillRect(0, rowY + winH + 2, 256, 3);
+    }
     for (let c = 0; c < cols; c++) {
-      const lit = isNightLit && Math.random() > 0.35;
-      if (lit) {
-        const warm = Math.random() > 0.3;
-        ctx.fillStyle = warm ? '#ffe3a3' : accentColor;
-      } else {
-        ctx.fillStyle = '#182033';
-      }
       const x = padX + c * (winW + padX);
-      const y = padY + r * (winH + padY);
-      ctx.fillRect(x, y, winW, winH);
+      const lit = Math.random() > 0.42;
+      if (lit) {
+        const warm = Math.random() > 0.28;
+        ctx.fillStyle = warm ? '#ffe09e' : accentColor;
+      } else {
+        ctx.fillStyle = isGlassTower ? '#1a2840' : '#242c3d';
+      }
+      ctx.fillRect(x, rowY, winW, winH);
+      // Window frame reflection highlight
+      ctx.fillStyle = 'rgba(255,255,255,0.14)';
+      ctx.fillRect(x, rowY, winW, 2);
+      if (!isGlassTower) {
+        // Balcony railing bar
+        ctx.fillStyle = 'rgba(30,34,42,0.45)';
+        ctx.fillRect(x - 2, rowY + winH - 5, winW + 4, 3);
+      }
     }
   }
 
+  // Ground-floor storefront / lobby
+  ctx.fillStyle = '#181c26';
+  ctx.fillRect(0, 474, 256, 38);
+  ctx.fillStyle = 'rgba(255,220,155,0.65)';
+  ctx.fillRect(18, 482, 220, 24);
+
   const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   return tex;
@@ -248,8 +418,8 @@ export function buildWorld(scene) {
     scene.add(mesh);
   }
 
-  // Intersection dark squares so markings don't overlap messily
-  const interMat = new THREE.MeshStandardMaterial({ color: 0x22242e, roughness: 0.85 });
+  // Intersection zebra-crosswalk squares (shared material!)
+  const interMat = new THREE.MeshStandardMaterial({ map: createIntersectionTexture(), roughness: 0.78 });
   const interGeo = new THREE.PlaneGeometry(roadWidth + 0.5, roadWidth + 0.5);
   for (const rx of roadCoords) {
     for (const rz of roadCoords) {
@@ -261,9 +431,23 @@ export function buildWorld(scene) {
     }
   }
 
-  // Vice City pastel & neon palette
-  const pastelColors = ['#f8b4d9', '#9ae8f5', '#ffd6a5', '#d0bfff', '#fff0db', '#ffadad', '#a9def9'];
-  const downtownColors = ['#2b3145', '#343b52', '#263447', '#3b2f4a', '#2d3a4b'];
+  // Shared sidewalk curb & roof materials (low draw-call overhead, high visual realism!)
+  const sidewalkMat = new THREE.MeshStandardMaterial({ map: createSidewalkTexture(), roughness: 0.88 });
+  const roofTerracottaMat = new THREE.MeshStandardMaterial({ color: 0xa44a32, roughness: 0.82 });
+  const roofSlateMat = new THREE.MeshStandardMaterial({ color: 0x383e4a, roughness: 0.78 });
+  const roofFlatMat = new THREE.MeshStandardMaterial({ color: 0x4b4f5a, roughness: 0.85 });
+  const awningMat = new THREE.MeshStandardMaterial({ color: 0x222633, roughness: 0.7 });
+
+  // Realistic Miami / Vice City architectural palettes
+  const hotelColors = ['#f0d6c8', '#d7e8ee', '#f2dec2', '#e8d5e8', '#f5e9d6', '#e4cfc6'];
+  const downtownColors = ['#263244', '#2e3a4d', '#223142', '#313748', '#27384a'];
+  const housePalettes = [
+    ['#efe1cc', '#ffffff'],
+    ['#e8c7b0', '#f7f3ec'],
+    ['#d6e2e8', '#ffffff'],
+    ['#f0d8c0', '#eae2d6'],
+    ['#dce4d5', '#f8f6f0'],
+  ];
   const neonPalette = [0xff2ea6, 0x00f0ff, 0xffb830, 0xb84dff, 0x32ff9e];
 
   // Deterministic pseudo-random helper so city looks cohesive every run
@@ -273,31 +457,55 @@ export function buildWorld(scene) {
     return (seed - 1) / 2147483646;
   };
 
-  // Pre-build a few shared building textures
-  const pastelTextures = pastelColors.map((c, idx) =>
-    createBuildingTexture(c, idx % 2 === 0 ? '#5efaff' : '#ff79c6', true)
-  );
-  const downtownTextures = downtownColors.map((c, idx) =>
-    createBuildingTexture(c, idx % 2 === 0 ? '#70f5ff' : '#ffd080', true)
-  );
+  // Pre-build shared building & house materials (reused across the entire city for 60 FPS!)
+  const hotelMaterials = hotelColors.map((c, idx) => new THREE.MeshStandardMaterial({
+    map: createBuildingTexture(c, idx % 2 === 0 ? '#78f0ff' : '#ff99cc', false),
+    roughness: 0.72,
+    metalness: 0.08,
+  }));
+  const downtownMaterials = downtownColors.map((c, idx) => new THREE.MeshStandardMaterial({
+    map: createBuildingTexture(c, idx % 2 === 0 ? '#85e8ff' : '#ffd58a', true),
+    roughness: 0.34,
+    metalness: 0.52,
+  }));
+  const houseMaterials = housePalettes.map(([w, t]) => new THREE.MeshStandardMaterial({
+    map: createHouseTexture(w, t),
+    roughness: 0.82,
+    metalness: 0.04,
+  }));
+  const neonMatsShared = neonPalette.map((nc) => {
+    const m = new THREE.MeshStandardMaterial({ color: nc, emissive: nc, emissiveIntensity: 2.0, roughness: 0.2 });
+    neonMaterials.push(m);
+    return m;
+  });
 
-  // Populate city blocks between roads
+  // Populate city blocks between roads with raised curbs, houses, Art Deco hotels, and skyscrapers
+  const curbSize = step - roadWidth - 1.4;
+  const curbGeo = new THREE.BoxGeometry(curbSize, 0.22, curbSize);
+  const hipRoofGeo = new THREE.ConeGeometry(0.72, 1.0, 4);
+  hipRoofGeo.rotateY(Math.PI / 4);
+
   for (let gx = -gridHalf; gx < gridHalf; gx++) {
     for (let gz = -gridHalf; gz < gridHalf; gz++) {
       const centerX = (gx + 0.5) * step;
       const centerZ = (gz + 0.5) * step;
       const usable = step - roadWidth - 10; // sidewalk margin
 
+      // Raised concrete sidewalk slab with curb around every city block
+      const curb = new THREE.Mesh(curbGeo, sidewalkMat);
+      curb.position.set(centerX, 0.11, centerZ);
+      curb.receiveShadow = true;
+      scene.add(curb);
+
       // Leave one central plaza block open as a Palm Park / Stunt Arena!
       if (gx === 0 && gz === 0) {
-        const parkGeo = new THREE.PlaneGeometry(usable + 4, usable + 4);
+        const parkGeo = new THREE.PlaneGeometry(usable + 2, usable + 2);
         const parkMat = new THREE.MeshStandardMaterial({ color: 0x2c6e49, roughness: 0.95 });
         const park = new THREE.Mesh(parkGeo, parkMat);
         park.rotation.x = -Math.PI / 2;
-        park.position.set(centerX, 0.06, centerZ);
+        park.position.set(centerX, 0.24, centerZ);
         scene.add(park);
 
-        // Add palm trees around park corners
         for (const ox of [-22, 22]) {
           for (const oz of [-22, 22]) {
             const palm = createPalmTree(centerX + ox, centerZ + oz);
@@ -310,67 +518,73 @@ export function buildWorld(scene) {
 
       const isOceanDrive = gx === gridHalf - 1;
       const isDowntown = gx <= -1 && gz >= -1 && gz <= 1;
+      const isResidential = !isOceanDrive && !isDowntown && (gx >= 1 || Math.abs(gz) >= 2);
 
-      // 2x2 sub-buildings per block
-      const subCount = isOceanDrive ? 2 : 2;
+      const subCount = 2;
       const subSize = usable / subCount - 3;
 
       for (let sx = 0; sx < subCount; sx++) {
         for (let sz = 0; sz < subCount; sz++) {
           const bx = centerX + (sx - 0.5) * (usable / subCount);
           const bz = centerZ + (sz - 0.5) * (usable / subCount);
-          const w = subSize * (0.78 + rand() * 0.22);
-          const d = subSize * (0.78 + rand() * 0.22);
+          const w = subSize * (0.76 + rand() * 0.20);
+          const d = subSize * (0.76 + rand() * 0.20);
 
           let h;
-          let tex;
-          if (isOceanDrive) {
-            // Iconic Art Deco hotels (medium height, pastel + bright neon)
-            h = 16 + rand() * 26;
-            tex = pastelTextures[Math.floor(rand() * pastelTextures.length)];
+          let bMat;
+          if (isResidential) {
+            // Realistic 2-story Miami villas / houses with pitched terracotta/slate roofs!
+            h = 7.5 + rand() * 4.5;
+            bMat = houseMaterials[Math.floor(rand() * houseMaterials.length)];
+          } else if (isOceanDrive) {
+            // Iconic Art Deco beachfront hotels
+            h = 16 + rand() * 22;
+            bMat = hotelMaterials[Math.floor(rand() * hotelMaterials.length)];
           } else if (isDowntown) {
-            // Tall skyscrapers
-            h = 42 + rand() * 68;
-            tex = downtownTextures[Math.floor(rand() * downtownTextures.length)];
+            // Tall reflective glass skyscrapers
+            h = 44 + rand() * 64;
+            bMat = downtownMaterials[Math.floor(rand() * downtownMaterials.length)];
           } else {
-            // Mixed midtown
-            h = 18 + rand() * 38;
-            tex = rand() > 0.45
-              ? pastelTextures[Math.floor(rand() * pastelTextures.length)]
-              : downtownTextures[Math.floor(rand() * downtownTextures.length)];
+            // Mixed midtown apartments & commercial buildings
+            h = 16 + rand() * 28;
+            bMat = rand() > 0.45
+              ? hotelMaterials[Math.floor(rand() * hotelMaterials.length)]
+              : downtownMaterials[Math.floor(rand() * downtownMaterials.length)];
           }
 
-          const bGeo = new THREE.BoxGeometry(w, h, d);
-          const bMat = new THREE.MeshStandardMaterial({
-            map: tex,
-            roughness: 0.6,
-            metalness: 0.15,
-          });
-          const building = new THREE.Mesh(bGeo, bMat);
-          building.position.set(bx, h / 2, bz);
-          building.castShadow = true;
+          const building = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), bMat);
+          building.position.set(bx, h / 2 + 0.2, bz);
+          building.castShadow = isOceanDrive || isResidential;
           building.receiveShadow = true;
           scene.add(building);
 
-          // Neon roof trim on Ocean Drive & selected skyscrapers
-          if (isOceanDrive || rand() > 0.42) {
-            const neonColor = neonPalette[Math.floor(rand() * neonPalette.length)];
-            const neonMat = new THREE.MeshStandardMaterial({
-              color: neonColor,
-              emissive: neonColor,
-              emissiveIntensity: 2.2,
-              roughness: 0.2,
-            });
-            neonMaterials.push(neonMat);
-            const trim = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.85, d + 0.6), neonMat);
-            trim.position.set(bx, h - 0.8, bz);
-            scene.add(trim);
+          if (isResidential) {
+            // Pitched 3D hip roof (terracotta or slate)
+            const roofH = 3.2 + rand() * 1.4;
+            const roof = new THREE.Mesh(hipRoofGeo, rand() > 0.4 ? roofTerracottaMat : roofSlateMat);
+            roof.scale.set(w * 1.08, roofH, d * 1.08);
+            roof.position.set(bx, h + 0.2 + roofH / 2, bz);
+            scene.add(roof);
+          } else {
+            // Stepped rooftop parapet / penthouse crown for architectural depth
+            const crownH = isDowntown ? (4.5 + rand() * 5.0) : (1.6 + rand() * 1.4);
+            const crown = new THREE.Mesh(new THREE.BoxGeometry(w * 0.72, crownH, d * 0.72), roofFlatMat);
+            crown.position.set(bx, h + 0.2 + crownH / 2, bz);
+            scene.add(crown);
 
-            // Vertical neon accent bar on Ocean Drive hotels
+            // Ground-floor entrance canopy on Ocean Drive hotels
             if (isOceanDrive) {
-              const vBar = new THREE.Mesh(new THREE.BoxGeometry(0.65, h * 0.72, 0.65), neonMat);
-              vBar.position.set(bx + w / 2 + 0.25, h * 0.48, bz);
-              scene.add(vBar);
+              const awning = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.45, d * 0.55), awningMat);
+              awning.position.set(bx + w / 2 + 0.8, 3.8, bz);
+              scene.add(awning);
+            }
+
+            // Neon roof trim on Ocean Drive & selected skyscrapers (shared materials!)
+            if (isOceanDrive || rand() > 0.5) {
+              const neonMat = neonMatsShared[Math.floor(rand() * neonMatsShared.length)];
+              const trim = new THREE.Mesh(new THREE.BoxGeometry(w + 0.5, 0.7, d + 0.5), neonMat);
+              trim.position.set(bx, h - 0.5, bz);
+              scene.add(trim);
             }
           }
 
@@ -511,8 +725,8 @@ export function buildWorld(scene) {
   const dirLight = new THREE.DirectionalLight(0xffb578, 1.8);
   dirLight.position.set(220, 140, -100);
   dirLight.castShadow = true;
-  dirLight.shadow.mapSize.width = 2048;
-  dirLight.shadow.mapSize.height = 2048;
+  dirLight.shadow.mapSize.width = 1024;
+  dirLight.shadow.mapSize.height = 1024;
   dirLight.shadow.bias = -0.00045;
   dirLight.shadow.normalBias = 0.025;
   dirLight.shadow.radius = 3.2;

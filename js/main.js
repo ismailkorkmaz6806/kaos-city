@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { buildWorld } from './world.js';
-import { PlayerCar } from './car.js?v=25';
-import { createTrafficSystem } from './traffic.js?v=25';
+import { buildWorld } from './world.js?v=26';
+import { PlayerCar } from './car.js?v=26';
+import { createTrafficSystem } from './traffic.js?v=26';
 import { CarAudio } from './audio.js';
 import { GameHUD } from './hud.js';
 import { FallbackCanvasRenderer } from './fallback2d.js';
@@ -28,7 +28,7 @@ try {
 
 if (useWebGL) {
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -131,7 +131,7 @@ updateEnvironmentReflections('sunset');
 // Build GTA 6 / Vice Leonida world, car, traffic, audio, HUD
 const world = buildWorld(scene);
 const car = new PlayerCar(scene);
-const traffic = createTrafficSystem(scene, world.roadCoords, 22);
+const traffic = createTrafficSystem(scene, world.roadCoords, 16);
 const audio = new CarAudio();
 const hud = new GameHUD();
 
@@ -207,14 +207,70 @@ function resetCar() {
   mouseLookYaw = 0;
 }
 
-// Start button
+// Start / Showroom UI & ARABALARIM Customizer
 const startScreen = document.getElementById('start-screen');
 const hudEl = document.getElementById('hud');
+const garagePanel = document.getElementById('garage-panel');
+const btnGarageTab = document.getElementById('btn-garage-tab');
+const btnGarageClose = document.getElementById('btn-garage-close');
+const btnViewExt = document.getElementById('btn-view-ext');
+const btnViewInt = document.getElementById('btn-view-int');
+let showroomView = 'exterior'; // 'exterior' | 'interior'
+
+function setShowroomView(view) {
+  showroomView = view;
+  if (btnViewExt) btnViewExt.classList.toggle('active', view === 'exterior');
+  if (btnViewInt) btnViewInt.classList.toggle('active', view === 'interior');
+  car.setCockpitView(view === 'interior');
+}
+
+function toggleGaragePanel(forceState) {
+  if (!garagePanel) return;
+  const open = typeof forceState === 'boolean' ? forceState : garagePanel.classList.contains('hidden');
+  garagePanel.classList.toggle('hidden', !open);
+  if (btnGarageTab) btnGarageTab.classList.toggle('active', open);
+  if (!open) setShowroomView('exterior');
+}
+
+if (btnGarageTab) btnGarageTab.addEventListener('click', () => toggleGaragePanel());
+if (btnGarageClose) btnGarageClose.addEventListener('click', () => toggleGaragePanel(false));
+if (btnViewExt) btnViewExt.addEventListener('click', () => setShowroomView('exterior'));
+if (btnViewInt) btnViewInt.addEventListener('click', () => setShowroomView('interior'));
+
+function bindSwatchGroup(containerId, onPick) {
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  el.querySelectorAll('.swatch').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      el.querySelectorAll('.swatch').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      const hex = Number(btn.dataset.hex);
+      const isOrig = btn.dataset.orig === '1';
+      onPick(hex, isOrig);
+    });
+  });
+}
+
+bindSwatchGroup('paint-swatches', (hex) => car.setPaintColor(hex));
+bindSwatchGroup('seat-swatches', (hex, isOrig) => {
+  car.setSeatColor(hex, isOrig);
+  setShowroomView('interior');
+});
+bindSwatchGroup('dash-swatches', (hex, isOrig) => {
+  car.setDashColor(hex, isOrig);
+  setShowroomView('interior');
+});
+bindSwatchGroup('rim-swatches', (hex) => {
+  car.setRimColor(hex);
+  setShowroomView('exterior');
+});
+
 function startGame() {
   if (gameStarted) return;
   startScreen.classList.add('hidden');
   hudEl.classList.remove('hidden');
   gameStarted = true;
+  car.setCockpitView(CAM_MODES[camModeIdx].id === 'cockpit');
   try {
     audio.init();
   } catch (e) {
@@ -374,13 +430,36 @@ let smoothedCamHeading = car.heading;
 
 function updateCamera(dt, elapsed) {
   if (!gameStarted) {
+    if (showroomView === 'interior') {
+      // Smooth interior showroom angle showcasing tan/custom seats, dash, gauges, and console!
+      const fwdX = Math.sin(car.heading);
+      const fwdZ = Math.cos(car.heading);
+      const leftX = Math.cos(car.heading);
+      const leftZ = -Math.sin(car.heading);
+      const sway = Math.sin(elapsed * 0.45) * 0.12;
+      camera.fov += (62 - camera.fov) * Math.min(1, 6 * dt);
+      camera.updateProjectionMatrix();
+      camera.position.set(
+        car.pos.x + fwdX * (-0.34) + leftX * (0.22 + sway),
+        car.pos.y + 0.99,
+        car.pos.z + fwdZ * (-0.34) + leftZ * (0.22 + sway)
+      );
+      camera.lookAt(
+        car.pos.x + fwdX * 0.45 + leftX * 0.04,
+        car.pos.y + 0.72,
+        car.pos.z + fwdZ * 0.45 + leftZ * 0.04
+      );
+      return;
+    }
     const angle = elapsed * 0.25 + 0.6;
+    camera.fov += (55 - camera.fov) * Math.min(1, 6 * dt);
+    camera.updateProjectionMatrix();
     camera.position.set(
-      car.pos.x + Math.sin(angle) * 9.5,
-      car.pos.y + 3.2,
-      car.pos.z + Math.cos(angle) * 9.5
+      car.pos.x + Math.sin(angle) * 6.8,
+      car.pos.y + 2.05,
+      car.pos.z + Math.cos(angle) * 6.8
     );
-    camera.lookAt(car.pos.x, car.pos.y + 1.0, car.pos.z);
+    camera.lookAt(car.pos.x, car.pos.y + 0.78, car.pos.z);
     return;
   }
 

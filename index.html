@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LEONIDA DRIVE — GTA 6 Tarzı 3D Araba Sürme</title>
-  <link rel="stylesheet" href="style.css?v=7" />
+  <link rel="stylesheet" href="style.css?v=26" />
   <script type="importmap">
     {
       "imports": {
@@ -24,21 +24,103 @@
     ⚠️ Tarayıcıda 3D (WebGL) kapalı olduğu için tepeden 2.5D moddasın! Gerçek 3D ve Kokpit için Chrome'da <b>chrome://settings/system</b> → Donanım Hızlandırma'yı aç.
   </div>
 
-  <!-- Start / Title Screen -->
+  <!-- Start / Showroom Screen (ARABALARIM on Left, Live 3D Car Center, OYNA on Right!) -->
   <div id="start-screen">
-    <div class="start-card">
-      <div class="logo-badge">VICE LEONIDA // FREE ROAM</div>
-      <h1 class="game-title">LEONIDA <span>DRIVE</span></h1>
-      <p class="subtitle">GTA 6 atmosferinde açık dünya 3D araba sürme prototipi</p>
-      <div class="start-controls-grid">
-        <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> veya <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd><span>Sürüş</span></div>
-        <div><kbd>SPACE</kbd><span>El Freni / Drift</span></div>
-        <div><kbd>SHIFT</kbd><span>Nitro Boost</span></div>
-        <div><kbd>C</kbd><span>Kamera Değiştir</span></div>
-        <div><kbd>T</kbd><span>Gün Batımı / Gece / Gündüz</span></div>
-        <div><kbd>G</kbd><span>Araç Rengi Değiştir</span></div>
+    <div class="showroom-topbar">
+      <div class="brand-block">
+        <div class="logo-badge">VICE LEONIDA // FREE ROAM</div>
+        <h1 class="game-title">LEONIDA <span>DRIVE</span></h1>
       </div>
-      <button id="start-btn">SÜRÜŞE BAŞLA</button>
+      <div class="showroom-nav">
+        <button id="btn-garage-tab" class="nav-pill">ARABALARIM</button>
+      </div>
+    </div>
+
+    <!-- Left Garage / Customizer Drawer -->
+    <div id="garage-panel" class="garage-drawer hidden">
+      <div class="garage-header">
+        <div>
+          <div class="garage-eyebrow">GARAJ &amp; ÖZELLEŞTİR</div>
+          <div class="garage-car-name">Dodge Challenger SRT</div>
+        </div>
+        <button id="btn-garage-close" class="icon-close" title="Kapat">✕</button>
+      </div>
+
+      <div class="garage-view-toggle">
+        <button id="btn-view-ext" class="view-pill active">Dış Görünüm</button>
+        <button id="btn-view-int" class="view-pill">İç Kokpit</button>
+      </div>
+
+      <div class="custom-section">
+        <div class="custom-label">DIŞ BOYA RENGİ</div>
+        <div class="swatch-grid" id="paint-swatches">
+          <button class="swatch active" data-hex="0xb80814" style="background:#b80814" title="Hellcat Kırmızısı"></button>
+          <button class="swatch" data-hex="0x16181f" style="background:#16181f" title="Gece Siyahı"></button>
+          <button class="swatch" data-hex="0xeef2f7" style="background:#eef2f7" title="İnci Beyazı"></button>
+          <button class="swatch" data-hex="0x00c8ff" style="background:#00c8ff" title="Miami Turkuaz"></button>
+          <button class="swatch" data-hex="0x6b1cd4" style="background:#6b1cd4" title="Plum Crazy Mor"></button>
+          <button class="swatch" data-hex="0xff2e93" style="background:#ff2e93" title="Vice Pembe"></button>
+          <button class="swatch" data-hex="0xff6200" style="background:#ff6200" title="Gün Batımı Turuncu"></button>
+          <button class="swatch" data-hex="0xf4c430" style="background:#f4c430" title="Altın Sarı"></button>
+          <button class="swatch" data-hex="0x1b8a5a" style="background:#1b8a5a" title="Zümrüt Yeşili"></button>
+          <button class="swatch" data-hex="0xc0c8d4" style="background:#c0c8d4" title="Metalik Gümüş"></button>
+        </div>
+      </div>
+
+      <div class="custom-section">
+        <div class="custom-label">KOLTUK DERİSİ (İÇ AKSAM)</div>
+        <div class="swatch-grid" id="seat-swatches">
+          <button class="swatch active" data-orig="1" data-hex="0x92562e" style="background:#92562e" title="Taba (Orijinal)"></button>
+          <button class="swatch" data-hex="0x1c1e24" style="background:#1c1e24" title="Siyah Deri"></button>
+          <button class="swatch" data-hex="0xd8cab2" style="background:#d8cab2" title="Krem Deri"></button>
+          <button class="swatch" data-hex="0x8c1d24" style="background:#8c1d24" title="Bordo Kırmızı"></button>
+          <button class="swatch" data-hex="0x9aa0aa" style="background:#9aa0aa" title="Açık Gri"></button>
+          <button class="swatch" data-hex="0x1d2e4c" style="background:#1d2e4c" title="Lacivert"></button>
+        </div>
+      </div>
+
+      <div class="custom-section">
+        <div class="custom-label">TORPİDO &amp; KONSOL TONU</div>
+        <div class="swatch-grid" id="dash-swatches">
+          <button class="swatch active" data-orig="1" data-hex="0x24272e" style="background:#24272e" title="Antrasit (Orijinal)"></button>
+          <button class="swatch" data-hex="0x121418" style="background:#121418" title="Mat Siyah"></button>
+          <button class="swatch" data-hex="0x463125" style="background:#463125" title="Koyu Kahve"></button>
+          <button class="swatch" data-hex="0x646a75" style="background:#646a75" title="Açık Gri"></button>
+          <button class="swatch" data-hex="0x1a2438" style="background:#1a2438" title="Gece Mavisi"></button>
+        </div>
+      </div>
+
+      <div class="custom-section">
+        <div class="custom-label">JANT RENGİ</div>
+        <div class="swatch-grid" id="rim-swatches">
+          <button class="swatch active" data-hex="0xd4dae3" style="background:#d4dae3" title="Gümüş"></button>
+          <button class="swatch" data-hex="0x1a1c22" style="background:#1a1c22" title="Mat Siyah"></button>
+          <button class="swatch" data-hex="0xd4a843" style="background:#d4a843" title="Altın"></button>
+          <button class="swatch" data-hex="0x8c6244" style="background:#8c6244" title="Bronz"></button>
+          <button class="swatch" data-hex="0xb81d28" style="background:#b81d28" title="Kırmızı"></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Side Action Panel with OYNA button -->
+    <div class="showroom-right">
+      <div class="spec-card">
+        <div class="spec-badge">SEÇİLİ ARAÇ</div>
+        <div class="spec-title">CHALLENGER SRT</div>
+        <div class="spec-sub">6.2L V8 SUPERCHARGED • 717 HP</div>
+        <div class="spec-bars">
+          <div><span>HIZ</span><div class="sbar"><i style="width:92%"></i></div></div>
+          <div><span>HIZLANMA</span><div class="sbar"><i style="width:88%"></i></div></div>
+          <div><span>DRİFT</span><div class="sbar"><i style="width:95%"></i></div></div>
+        </div>
+        <div class="mini-keys">
+          <span><kbd>WASD</kbd> Sürüş</span>
+          <span><kbd>SPACE</kbd> Drift</span>
+          <span><kbd>SHIFT</kbd> Nitro</span>
+          <span><kbd>3</kbd> Kokpit</span>
+        </div>
+      </div>
+      <button id="start-btn" class="play-btn">OYNA</button>
     </div>
   </div>
 
@@ -137,6 +219,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=25"></script>
+  <script type="module" src="js/main.js?v=26"></script>
 </body>
 </html>
