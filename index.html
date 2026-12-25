@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LEONIDA DRIVE — GTA 6 Tarzı 3D Araba Sürme</title>
-  <link rel="stylesheet" href="style.css?v=32" />
+  <link rel="stylesheet" href="style.css?v=34" />
   <script type="importmap">
     {
       "imports": {
@@ -152,10 +152,13 @@
       </div>
     </div>
 
-    <!-- Top Right: District & Score -->
+    <!-- Top Right: District, Cash & Score -->
     <div id="top-right-hud">
       <div id="district-name">OCEAN DRIVE</div>
       <div id="sub-district">VICE LEONIDA</div>
+      <div id="money-box">
+        <span id="money-value">$500</span>
+      </div>
       <div id="score-box">
         <span class="score-label">DRİFT PUANI</span>
         <span id="total-score">0</span>
@@ -181,13 +184,13 @@
       </div>
       <div id="bars-row">
         <div class="bar-container">
-          <div class="bar-label">NİTRO</div>
+          <div class="bar-label" id="bar1-label">NİTRO</div>
           <div class="bar-track">
             <div id="nitro-bar-fill"></div>
           </div>
         </div>
         <div class="bar-container">
-          <div class="bar-label">ARAÇ</div>
+          <div class="bar-label" id="bar2-label">ARAÇ</div>
           <div class="bar-track">
             <div id="health-bar-fill"></div>
           </div>
@@ -228,6 +231,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=33"></script>
+  <script type="module" src="js/main.js?v=34"></script>
 </body>
 </html>

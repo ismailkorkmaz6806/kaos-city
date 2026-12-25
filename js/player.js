@@ -17,6 +17,12 @@ export class PlayerCharacter {
     this.isGrounded = true;
     this.animTime = 0;
 
+    // Player Survival Stats: Health, Energy (Stamina) & GTA Cash!
+    this.health = 100;
+    this.energy = 100;
+    this.money = 500;
+    this.onNpcKill = null;
+
     // Sitting / Lounging state
     this.sitState = null; // null | 'lounger' | 'sofa'
     this.sitTarget = null;
@@ -373,6 +379,24 @@ export class PlayerCharacter {
           }
         }
       }
+      if (!hit && world && world.streetNPCs) {
+        for (const npc of world.streetNPCs) {
+          if (npc.dead) continue;
+          if (Math.hypot(p.x - npc.pos.x, p.z - npc.pos.z) < 0.78 && p.y >= npc.baseY && p.y <= npc.baseY + 1.95) {
+            npc.hp -= 35;
+            npc.hitFlash = 0.38;
+            hit = true;
+            if (npc.hp <= 0) {
+              npc.dead = true;
+              npc.respawnTimer = 14.0;
+              const reward = npc.isKeko ? 120 : 60;
+              this.money += reward;
+              if (this.onNpcKill) this.onNpcKill(npc, reward);
+            }
+            break;
+          }
+        }
+      }
       if (!hit && trafficCars) {
         for (const tc of trafficCars) {
           if (Math.hypot(p.x - tc.pos.x, p.z - tc.pos.z) < 2.2 && p.y < 2.4) {
@@ -624,16 +648,21 @@ export class PlayerCharacter {
       return;
     }
 
-    // 2b. Petting Cat/Dog or Filling Food Bowl Animation (lean forward & stroke gently!)
+    // 2b. Proper Squatting Petting Animation (kneel smoothly & gently pet head side-to-side — NO falling forward!)
     if (this.actionAnim === 'pet' && this.actionTimer > 0) {
       this.actionTimer -= dt;
       const elapsed = this.actionDuration - Math.max(0, this.actionTimer);
       const blend = Math.min(1, elapsed / 0.25) * Math.min(1, Math.max(0, this.actionTimer) / 0.25);
-      const stroke = Math.sin(elapsed * 11.0) * 0.24;
-      this.bodyRoot.rotation.x += 0.42 * blend;
-      this.headGroup.rotation.x += 0.25 * blend;
-      this.armR.rotation.x = (-0.85 + stroke) * blend;
-      this.armR.rotation.z = 0.15 * blend;
+      const patSide = Math.sin(elapsed * 10.5) * 0.22;
+      const patUpDown = Math.sin(elapsed * 5.25) * 0.08;
+      this.bodyRoot.position.y = -0.32 * blend;
+      this.bodyRoot.rotation.x = 0.12 * blend;
+      this.headGroup.rotation.x = 0.30 * blend;
+      this.legL.rotation.x = -0.80 * blend;
+      this.legR.rotation.x = -0.52 * blend;
+      this.armL.rotation.x = -0.25 * blend;
+      this.armR.rotation.x = (-0.95 + patUpDown) * blend;
+      this.armR.rotation.z = (0.16 + patSide) * blend;
       if (this.actionTimer <= 0) {
         this.actionAnim = null;
       }
@@ -763,6 +792,8 @@ export class PlayerCharacter {
           this.armR.rotation.set(-0.55, 0, -0.18);
         }
         this.applyUpperBodyActions(dt);
+        // Resting on lounger / sofa recharges Energy quickly!
+        this.energy = Math.min(100, this.energy + 36 * dt);
         return;
       }
     }
@@ -777,14 +808,23 @@ export class PlayerCharacter {
     this.isWading = inOceanZone && waterDepth > 0.08 && waterDepth < 1.05;
     if (this.isSwimming && this.hasCigarette) this.extinguishCigarette();
 
+    // Energy (Stamina) drain on sprint/fast swim, regen when walking or resting
+    const wantsSprint = input.nitro && hasInput && this.energy > 2;
+    if (wantsSprint) {
+      this.energy = Math.max(0, this.energy - 18 * dt);
+    } else {
+      const regen = hasInput ? (this.isSwimming ? 4 : 9) : 16;
+      this.energy = Math.min(100, this.energy + regen * dt);
+    }
+
     let maxSpd;
     if (this.isSwimming) {
-      maxSpd = input.nitro ? 7.4 : 4.6;
+      maxSpd = wantsSprint ? 7.4 : 4.6;
     } else if (this.isWading) {
       const drag = 1.0 - Math.min(0.42, waterDepth * 0.36);
-      maxSpd = (input.nitro ? 9.5 : 5.5) * drag;
+      maxSpd = (wantsSprint ? 9.5 : 5.5) * drag;
     } else {
-      maxSpd = input.nitro ? 11.0 : 5.8;
+      maxSpd = wantsSprint ? 11.0 : 5.8;
     }
 
     if (hasInput) {

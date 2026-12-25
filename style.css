@@ -517,6 +517,24 @@ kbd {
   margin-top: 2px;
 }
 
+#money-box {
+  margin-top: 8px;
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 8px;
+  background: rgba(10, 22, 16, 0.72);
+  border: 1px solid rgba(68, 232, 120, 0.48);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+}
+
+#money-value {
+  font-family: 'Orbitron', monospace;
+  font-size: 22px;
+  font-weight: 800;
+  color: #44e878;
+  text-shadow: 0 0 12px rgba(68, 232, 120, 0.55);
+}
+
 #score-box {
   margin-top: 10px;
   display: inline-flex;

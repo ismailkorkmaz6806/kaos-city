@@ -9,6 +9,9 @@ export class GameHUD {
     this.healthFill = document.getElementById('health-bar-fill');
     this.districtEl = document.getElementById('district-name');
     this.subDistrictEl = document.getElementById('sub-district');
+    this.moneyEl = document.getElementById('money-value');
+    this.bar1Label = document.getElementById('bar1-label');
+    this.bar2Label = document.getElementById('bar2-label');
     this.totalScoreEl = document.getElementById('total-score');
     this.driftPopup = document.getElementById('drift-popup');
     this.driftPointsEl = document.getElementById('drift-points');
@@ -48,6 +51,13 @@ export class GameHUD {
     this.nitroFill.style.width = `${Math.round(car.nitro)}%`;
     this.healthFill.style.width = `${Math.round(car.health)}%`;
     this.totalScoreEl.textContent = car.totalScore.toLocaleString('tr-TR');
+    if (this.moneyEl && typeof car.money === 'number') {
+      this.moneyEl.textContent = `$${Math.floor(car.money).toLocaleString('en-US')}`;
+    }
+    if (this.bar1Label && this.bar2Label) {
+      this.bar1Label.textContent = car.isOnFoot ? 'ENERJİ' : 'NİTRO';
+      this.bar2Label.textContent = car.isOnFoot ? 'CAN' : 'ARAÇ';
+    }
 
     // Nitro screen edge glow
     this.nitroOverlay.classList.toggle('active', car.isNitro);

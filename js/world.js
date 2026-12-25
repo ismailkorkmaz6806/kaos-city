@@ -930,6 +930,30 @@ export function buildWorld(scene) {
     scene.add(bowl);
   }
 
+  // === STREET NPCS: BALD KEKO NPCS & NORMAL CITIZENS (WHO ARGUE & BRAWL + CAN BE SHOT!) ===
+  const streetNPCs = [];
+  // 6 Bald Keko NPCs (placed in pairs/near citizens along Ocean Drive, Park & Midtown so brawls happen right in front of you!)
+  const kekoSpots = [
+    [283, 144], [283.5, 148],   // Right near spawn on Ocean Drive sidewalk!
+    [283, 86],  [283.5, 90],    // Ocean Drive Mid
+    [48, 42],   [51, 45],       // Palm Plaza Park
+  ];
+  for (let i = 0; i < kekoSpots.length; i++) {
+    const npc = createStreetNPC(kekoSpots[i][0], kekoSpots[i][1], true, i, rand);
+    scene.add(npc.group);
+    streetNPCs.push(npc);
+  }
+  // 8 Normal Citizens walking sidewalks & boardwalk
+  const citizenSpots = [
+    [284, 136], [284, 110], [284, 58], [284, -10],
+    [258, 145], [40, 54], [193, 124], [305, 128],
+  ];
+  for (let i = 0; i < citizenSpots.length; i++) {
+    const npc = createStreetNPC(citizenSpots[i][0], citizenSpots[i][1], false, i, rand);
+    scene.add(npc.group);
+    streetNPCs.push(npc);
+  }
+
   // Street lamps along major boulevards
   const lampPoleMat = new THREE.MeshStandardMaterial({ color: 0x2a2d3a, metalness: 0.6, roughness: 0.4 });
   const lampBulbMat = new THREE.MeshStandardMaterial({
@@ -1156,6 +1180,96 @@ export function buildWorld(scene) {
       a.tail.rotation.z = Math.sin(time * a.tailFreq + a.phase) * 0.45;
     }
 
+    // Animate Street NPCs (Bald Kekos & Citizens — roaming, picking fights & brawling!)
+    for (let i = 0; i < streetNPCs.length; i++) {
+      const n = streetNPCs[i];
+      if (n.dead) {
+        n.respawnTimer -= 0.016;
+        n.bodyRoot.rotation.x += (Math.PI / 2 - n.bodyRoot.rotation.x) * 0.16;
+        n.bodyRoot.position.y += (0.18 - n.bodyRoot.position.y) * 0.16;
+        if (n.respawnTimer <= 0) {
+          n.dead = false;
+          n.hp = n.maxHp;
+          n.bodyRoot.rotation.x = 0;
+          n.bodyRoot.position.y = 0;
+          n.pos.set(n.homeX, n.baseY, n.homeZ);
+          n.group.position.copy(n.pos);
+        }
+        continue;
+      }
+
+      if (n.hitFlash > 0) {
+        n.hitFlash -= 0.016;
+        n.bodyRoot.rotation.x = -0.25 * Math.min(1, n.hitFlash * 4);
+      } else {
+        n.bodyRoot.rotation.x *= 0.85;
+      }
+
+      // Find nearest living rival for brawling (kekos pick fights with anyone nearby; citizens fight back!)
+      let rival = null;
+      let rivalDist = 6.5;
+      for (let j = 0; j < streetNPCs.length; j++) {
+        if (i === j) continue;
+        const other = streetNPCs[j];
+        if (other.dead) continue;
+        if (!n.isKeko && !other.isKeko && !n.fighting) continue;
+        const d = Math.hypot(other.pos.x - n.pos.x, other.pos.z - n.pos.z);
+        if (d < rivalDist) {
+          rivalDist = d;
+          rival = other;
+        }
+      }
+
+      if (rival) {
+        n.fighting = true;
+        const dx = rival.pos.x - n.pos.x;
+        const dz = rival.pos.z - n.pos.z;
+        n.heading = Math.atan2(dx, dz);
+        n.group.rotation.y = n.heading;
+        if (rivalDist > 1.35) {
+          // Walk aggressively toward rival
+          const spd = 2.4 * 0.016;
+          n.pos.x += (dx / rivalDist) * spd;
+          n.pos.z += (dz / rivalDist) * spd;
+          n.group.position.copy(n.pos);
+          const sw = Math.sin(time * 9 + n.phase) * 0.55;
+          n.legL.rotation.x = sw;
+          n.legR.rotation.x = -sw;
+          n.armL.rotation.x = -0.6 + sw * 0.4;
+          n.armR.rotation.x = -0.6 - sw * 0.4;
+        } else {
+          // Throw punches!
+          const punch = Math.sin(time * 11.5 + n.phase);
+          n.armR.rotation.x = -1.45 + Math.max(0, punch) * -0.55;
+          n.armL.rotation.x = -1.45 + Math.max(0, -punch) * -0.55;
+          n.legL.rotation.x = 0.18;
+          n.legR.rotation.x = -0.18;
+          // Occasional shove/hit stagger so the brawl feels alive
+          if (Math.sin(time * 4.2 + n.phase) > 0.97) {
+            rival.hitFlash = 0.25;
+          }
+        }
+      } else {
+        n.fighting = false;
+        const ang = time * n.speed + n.phase;
+        const nx = n.homeX + Math.sin(ang) * n.patrolLen;
+        const nz = n.homeZ + Math.cos(ang * 0.7) * n.patrolWid;
+        const dx = nx - n.pos.x;
+        const dz = nz - n.pos.z;
+        n.pos.set(nx, n.baseY, nz);
+        n.group.position.copy(n.pos);
+        if (Math.abs(dx) + Math.abs(dz) > 0.0005) {
+          n.heading = Math.atan2(dx, dz);
+          n.group.rotation.y = n.heading;
+        }
+        const sw = Math.sin(time * 6.5 + n.phase) * 0.48;
+        n.legL.rotation.x = sw;
+        n.legR.rotation.x = -sw;
+        n.armL.rotation.x = -sw * 0.7;
+        n.armR.rotation.x = sw * 0.7;
+      }
+    }
+
     // Respawn eaten fruit platters & drunk cocktails after 12 seconds
     for (const it of interactables) {
       if (it.type === 'fruit_table') {
@@ -1209,6 +1323,7 @@ export function buildWorld(scene) {
     mapBuildings,
     interactables,
     groundAnimals,
+    streetNPCs,
     waterLevel: -0.18,
     setTimeOfDay,
     update,
@@ -2357,4 +2472,104 @@ function createBudgie(cx, baseY, cz, radius, phase, idx) {
 
   group.position.set(cx, baseY, cz);
   return { group, wingL, wingR, cx, baseY, cz, radius, phase, speed: 0.52 + (idx % 4) * 0.08 };
+}
+
+// === STREET NPCs: BALD KEKO NPCS (TRACKSUIT + GOLD CHAIN + SHINY BALD HEAD) & NORMAL CITIZENS ===
+function createStreetNPC(x, z, isKeko, idx, rand) {
+  const A = getBeachAssets();
+  const group = new THREE.Group();
+  const bodyRoot = new THREE.Group();
+  group.add(bodyRoot);
+
+  const skin = A.skinTones[idx % A.skinTones.length];
+  const kekoTopColors = [0x171920, 0x8f1422, 0x162447, 0x20222a];
+  const shirtMat = isKeko
+    ? new THREE.MeshStandardMaterial({ color: kekoTopColors[idx % kekoTopColors.length], roughness: 0.72 })
+    : A.swimColors[idx % A.swimColors.length];
+  const pantsMat = new THREE.MeshStandardMaterial({ color: isKeko ? 0x14161c : 0x2b364d, roughness: 0.85 });
+  const stripeMat = new THREE.MeshStandardMaterial({ color: 0xf4f6fa, roughness: 0.5 });
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xffd040, metalness: 0.9, roughness: 0.2 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: idx % 2 === 0 ? 0x241a14 : 0x5c3c24, roughness: 0.85 });
+
+  // Torso
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.58, 0.24), shirtMat);
+  torso.position.y = 1.16;
+  torso.castShadow = true;
+  bodyRoot.add(torso);
+
+  // Keko signature tracksuit stripes & shiny gold neck chain!
+  if (isKeko) {
+    const chain = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.015, 6, 12), goldMat);
+    chain.rotation.x = Math.PI / 2.4;
+    chain.position.set(0, 1.41, 0.08);
+    bodyRoot.add(chain);
+    for (const sx of [-0.235, 0.235]) {
+      const st = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.52, 0.06), stripeMat);
+      st.position.set(sx, 1.16, 0);
+      bodyRoot.add(st);
+    }
+  }
+
+  // Head: Shiny BALD head for Kekos, hair for normal citizens!
+  const baldSkin = isKeko
+    ? new THREE.MeshStandardMaterial({ color: skin.color, roughness: 0.35, metalness: 0.08 })
+    : skin;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.155, 10, 10), baldSkin);
+  head.position.y = 1.62;
+  bodyRoot.add(head);
+
+  if (!isKeko) {
+    const hair = new THREE.Mesh(new THREE.SphereGeometry(0.162, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
+    hair.position.set(0, 1.64, -0.01);
+    bodyRoot.add(hair);
+  }
+
+  // Arms
+  const armGeo = new THREE.CylinderGeometry(0.056, 0.05, 0.52, 6);
+  armGeo.translate(0, -0.24, 0);
+  const armL = new THREE.Mesh(armGeo, isKeko ? shirtMat : skin);
+  armL.position.set(0.29, 1.40, 0);
+  bodyRoot.add(armL);
+  const armR = new THREE.Mesh(armGeo, isKeko ? shirtMat : skin);
+  armR.position.set(-0.29, 1.40, 0);
+  bodyRoot.add(armR);
+
+  // Legs
+  const legGeo = new THREE.CylinderGeometry(0.075, 0.06, 0.76, 6);
+  legGeo.translate(0, -0.38, 0);
+  const legL = new THREE.Mesh(legGeo, pantsMat);
+  legL.position.set(0.12, 0.78, 0);
+  bodyRoot.add(legL);
+  const legR = new THREE.Mesh(legGeo, pantsMat);
+  legR.position.set(-0.12, 0.78, 0);
+  bodyRoot.add(legR);
+
+  const baseY = x > WORLD_CONFIG.beachStartX ? 0.0 : 0.22;
+  const pos = new THREE.Vector3(x, baseY, z);
+  group.position.copy(pos);
+
+  return {
+    isKeko,
+    group,
+    bodyRoot,
+    armL,
+    armR,
+    legL,
+    legR,
+    pos,
+    homeX: x,
+    homeZ: z,
+    baseY,
+    heading: rand() * Math.PI * 2,
+    patrolLen: isKeko ? 3.5 : (5.0 + rand() * 5.0),
+    patrolWid: isKeko ? 3.5 : (2.0 + rand() * 3.0),
+    speed: 0.25 + rand() * 0.2,
+    phase: rand() * Math.PI * 2,
+    hp: isKeko ? 100 : 70,
+    maxHp: isKeko ? 100 : 70,
+    dead: false,
+    respawnTimer: 0,
+    hitFlash: 0,
+    fighting: false,
+  };
 }

@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { buildWorld } from './world.js?v=33';
+import { buildWorld } from './world.js?v=34';
 import { PlayerCar } from './car.js?v=26';
 import { createTrafficSystem } from './traffic.js?v=32';
-import { PlayerCharacter } from './player.js?v=33';
+import { PlayerCharacter } from './player.js?v=34';
 import { CarAudio } from './audio.js?v=32';
-import { GameHUD } from './hud.js?v=29';
+import { GameHUD } from './hud.js?v=34';
 import { FallbackCanvasRenderer } from './fallback2d.js';
 
 // Renderer & Scene (tries WebGL 3D first, falls back cleanly to 2.5D Canvas if GPU/WebGL is disabled)
@@ -142,6 +142,14 @@ const crosshairEl = document.getElementById('crosshair');
 let actionToastTimer = 0;
 let isOnFoot = false;
 let footCamYaw = car.heading;
+let lastDriftCashScore = 0;
+
+player.onNpcKill = (npc, reward) => {
+  showActionToast(
+    npc.isKeko ? `💥 Kel Keko etkisiz hale getirildi! +$${reward}` : `💥 NPC vuruldu! +$${reward}`,
+    2.4
+  );
+};
 
 function showActionToast(msg, duration = 2.6) {
   if (!actionToast) return;
@@ -193,9 +201,10 @@ function handleSitInteract() {
     pet.happyTimer = 3.2;
     pet.group.rotation.y = Math.atan2(player.pos.x - pet.group.position.x, player.pos.z - pet.group.position.z);
     player.startPetting(pet.group.position, true);
+    player.money += 25;
     const msg = pet.species === 'dog'
-      ? '🐶 Köpeği sevdin! Kuyruğunu sallayıp çok mutlu oldu! ❤️'
-      : '🐱 Kediyi sevdin! Mırlıyor... ❤️';
+      ? '🐶 Köpeği sevdin! Çok mutlu oldu! (+$25) ❤️'
+      : '🐱 Kediyi sevdin! Mırlıyor... (+$25) ❤️';
     showActionToast(msg, 2.8);
     return;
   }
@@ -205,7 +214,8 @@ function handleSitInteract() {
   if (bowl) {
     if (bowl.kibble) bowl.kibble.scale.set(1.15, 0.62, 1.15);
     player.startPetting({ x: bowl.x, y: bowl.y, z: bowl.z }, false);
-    showActionToast('🥣 Kedi & köpek mama kabını taze mamayla doldurdun!', 2.6);
+    player.money += 25;
+    showActionToast('🥣 Mama kabını taze mamayla doldurdun! (+$25)', 2.6);
     return;
   }
 
@@ -234,8 +244,9 @@ function handleEatFruit() {
       table.respawnAt = clock.elapsedTime + 12.0;
     }
     player.startEatingFruit(colors[idx % colors.length]);
-    car.health = Math.min(100, car.health + 15);
-    showActionToast(`🍉 ${fruitNames[idx % fruitNames.length]} yiyorsun! (+15 CAN)`, 2.4);
+    player.health = Math.min(100, player.health + 15);
+    player.energy = Math.min(100, player.energy + 30);
+    showActionToast(`🍉 ${fruitNames[idx % fruitNames.length]} yiyorsun! (+15 CAN • +30 ENERJİ)`, 2.4);
   } else {
     showActionToast('Meyve tabağı boşaldı! Birazdan yenilenecek...', 2.0);
   }
@@ -253,8 +264,9 @@ function handleDrinkCocktail() {
       table.cupRespawnAt = clock.elapsedTime + 12.0;
     }
     player.startDrinkingCocktail();
-    car.health = Math.min(100, car.health + 20);
-    showActionToast('🍹 Soğuk tropikal kokteyl içiyorsun! (+20 CAN)', 2.4);
+    player.health = Math.min(100, player.health + 20);
+    player.energy = Math.min(100, player.energy + 40);
+    showActionToast('🍹 Soğuk tropikal kokteyl içiyorsun! (+20 CAN • +40 ENERJİ)', 2.4);
   } else {
     showActionToast('Kokteyller bitti! Yeni kokteyller hazırlanıyor...', 2.0);
   }
@@ -861,8 +873,10 @@ function animate() {
         speedKmh: Math.round(Math.hypot(player.vel.x, player.vel.z) * 3.6),
         gear: player.isSwimming ? 'YÜZ' : 'YÜR',
         rpm: 0,
-        nitro: car.nitro,
-        health: car.health,
+        nitro: player.energy,
+        health: player.health,
+        money: player.money,
+        isOnFoot: true,
         totalScore: car.totalScore,
         isNitro: false,
         currentDriftScore: 0,
@@ -913,6 +927,12 @@ function animate() {
       world.update(elapsed, player.pos);
     } else {
       car.update(dt, input, world, traffic.cars);
+      if (car.totalScore > lastDriftCashScore) {
+        player.money += Math.floor((car.totalScore - lastDriftCashScore) * 0.25);
+        lastDriftCashScore = car.totalScore;
+      }
+      car.money = player.money;
+      car.isOnFoot = false;
       traffic.update(dt, car.pos);
       audio.update(car);
       hud.update(dt, car, world, traffic.cars);
