@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { buildWorld } from './world.js';
-import { PlayerCar } from './car.js?v=24';
-import { createTrafficSystem } from './traffic.js';
+import { PlayerCar } from './car.js?v=25';
+import { createTrafficSystem } from './traffic.js?v=25';
 import { CarAudio } from './audio.js';
 import { GameHUD } from './hud.js';
 import { FallbackCanvasRenderer } from './fallback2d.js';

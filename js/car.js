@@ -793,7 +793,7 @@ export class PlayerCar {
   loadBlenderModel() {
     const loader = new GLTFLoader();
     loader.load(
-      './models/vice_supercar.glb?v=3',
+      './models/vice_supercar.glb?v=4',
       (gltf) => {
         const model = gltf.scene;
         const foundWheels = [];
@@ -1186,13 +1186,13 @@ export class PlayerCar {
     this.bodyGroup.rotation.x = this.bodyPitch;
     this.bodyGroup.rotation.z = this.bodyRoll;
 
-    // Spin wheels & steer front wheels
-    const wheelSpin = vFwd * dt * 2.5;
+    // Spin wheels at true physical rolling speed (radius = 0.36m) & steer front wheels cleanly
+    const wheelSpin = (vFwd / 0.36) * dt;
     for (const w of this.wheels) {
       w.rotation.x += wheelSpin;
     }
     for (const pivot of this.frontWheelPivots) {
-      pivot.rotation.y = this.steerAngle * 0.85;
+      pivot.rotation.y = this.steerAngle * 0.62;
     }
     if (this.steeringWheel) {
       this.steeringWheel.rotation.z = -this.steerAngle * 2.4;

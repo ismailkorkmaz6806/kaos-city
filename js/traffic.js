@@ -1,10 +1,28 @@
 import * as THREE from 'three';
+import { GLTFLoader } from '../vendor/GLTFLoader.js';
 
 const TRAFFIC_COLORS = [0xffffff, 0xffd166, 0x3ec1d3, 0xff6b6b, 0x9b5de5, 0x4cc9f0, 0xf4a261, 0x2ec4b6];
 
+// Distinct Challenger paint colors (deliberately different from default Hellcat Red 0xb80814!)
+const CHALLENGER_TRAFFIC_COLORS = [
+  0x00b8e6, // Miami Turkuaz
+  0xf4c430, // Altın Sarı
+  0x6b1cd4, // Plum Crazy Mor
+  0xeef2f7, // İnci Beyazı
+  0x1b8a5a, // Zümrüt Yeşili
+  0x1d4ed8, // Kobalt Mavisi
+  0xff6200, // Gün Batımı Turuncu
+  0xc0c8d4, // Metalik Gümüş
+  0xff2e93, // Vice Pembe
+  0x1e222b, // Mat Gece Siyahı
+];
+
 class TrafficCar {
-  constructor(scene, roadCoords) {
+  constructor(scene, roadCoords, useChallenger = false, colorIdx = 0) {
     this.roadCoords = roadCoords;
+    this.useChallenger = useChallenger;
+    this.challengerColor = CHALLENGER_TRAFFIC_COLORS[colorIdx % CHALLENGER_TRAFFIC_COLORS.length];
+    this.wheels = [];
     this.pos = new THREE.Vector3();
     this.vel = new THREE.Vector3();
     this.axis = Math.random() > 0.5 ? 'z' : 'x';
@@ -31,6 +49,35 @@ class TrafficCar {
     this.group.position.copy(this.pos);
     this.group.rotation.y = this.heading;
     scene.add(this.group);
+  }
+
+  applyChallengerModel(templateScene) {
+    // Replace simple box mesh with a cloned Dodge Challenger in a unique color (sharing geometries/textures for 60 FPS!)
+    while (this.group.children.length > 0) {
+      this.group.remove(this.group.children[0]);
+    }
+    const clone = templateScene.clone(true);
+    const wheels = [];
+    clone.traverse((child) => {
+      if (child.isMesh) {
+        child.castShadow = false; // keep 60 FPS with many traffic cars
+        child.receiveShadow = true;
+        const mat = child.material;
+        if (mat && mat.name && mat.name.startsWith('CarPaint')) {
+          const paint = mat.clone();
+          paint.color.setHex(this.challengerColor);
+          paint.metalness = 0.72;
+          paint.roughness = 0.24;
+          if ('envMapIntensity' in paint) paint.envMapIntensity = 1.5;
+          child.material = paint;
+        }
+      }
+      if (child.name === 'Wheel_FL' || child.name === 'Wheel_FR' || child.name === 'Wheel_RL' || child.name === 'Wheel_RR') {
+        wheels.push(child);
+      }
+    });
+    this.wheels = wheels;
+    this.group.add(clone);
   }
 
   buildMesh() {
@@ -116,14 +163,41 @@ class TrafficCar {
 
     this.group.position.copy(this.pos);
     this.group.rotation.y = this.heading;
+
+    if (this.wheels.length > 0) {
+      const spin = (this.speed / 0.36) * dt;
+      for (const w of this.wheels) {
+        w.rotation.x += spin;
+      }
+    }
   }
 }
 
 export function createTrafficSystem(scene, roadCoords, count = 20) {
   const cars = [];
+  let chalIdx = 0;
   for (let i = 0; i < count; i++) {
-    cars.push(new TrafficCar(scene, roadCoords));
+    // Make ~45% of roaming traffic cars our Dodge Challenger in distinct colors!
+    const isChallenger = (i % 2 === 0) && chalIdx < 9;
+    cars.push(new TrafficCar(scene, roadCoords, isChallenger, chalIdx));
+    if (isChallenger) chalIdx++;
   }
+
+  // Load vice_supercar.glb ONCE and clone onto selected traffic cars (fast, cached!)
+  const loader = new GLTFLoader();
+  loader.load(
+    './models/vice_supercar.glb?v=4',
+    (gltf) => {
+      for (const c of cars) {
+        if (c.useChallenger) {
+          c.applyChallengerModel(gltf.scene);
+        }
+      }
+    },
+    undefined,
+    (err) => console.warn('Trafik Challenger yüklenemedi:', err)
+  );
+
   return {
     cars,
     update(dt, playerPos) {
