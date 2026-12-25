@@ -280,153 +280,33 @@ function createBuildingTexture(baseColor, accentColor, isGlassTower = false) {
 }
 
 function createSkyDome(mode = 'sunset') {
-  const W = 1024;
-  const H = 512;
   const canvas = document.createElement('canvas');
-  canvas.width = W;
-  canvas.height = H;
+  canvas.width = 32;
+  canvas.height = 256;
   const ctx = canvas.getContext('2d');
-  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  const grad = ctx.createLinearGradient(0, 0, 0, 256);
 
   if (mode === 'sunset') {
-    // Deep Synthwave / Outrun starry indigo -> purple -> hot magenta -> golden horizon
-    grad.addColorStop(0.0, '#04020e');
-    grad.addColorStop(0.20, '#100626');
-    grad.addColorStop(0.36, '#2a0d4e');
-    grad.addColorStop(0.46, '#8b1b6d');
-    grad.addColorStop(0.515, '#ff3595');
-    grad.addColorStop(0.555, '#ff9852');
-    grad.addColorStop(0.62, '#240f36');
-    grad.addColorStop(1.0, '#080512');
+    grad.addColorStop(0.0, '#13072e');
+    grad.addColorStop(0.28, '#3f145c');
+    grad.addColorStop(0.52, '#a82a6b');
+    grad.addColorStop(0.72, '#ff5e7e');
+    grad.addColorStop(0.88, '#ffb36b');
+    grad.addColorStop(1.0, '#ffe29a');
   } else if (mode === 'night') {
-    grad.addColorStop(0.0, '#020209');
-    grad.addColorStop(0.30, '#08051a');
-    grad.addColorStop(0.48, '#1a0c38');
-    grad.addColorStop(0.54, '#3d135e');
-    grad.addColorStop(0.65, '#0b0718');
-    grad.addColorStop(1.0, '#04030a');
+    grad.addColorStop(0.0, '#04030d');
+    grad.addColorStop(0.45, '#0c0824');
+    grad.addColorStop(0.8, '#1e103d');
+    grad.addColorStop(1.0, '#36144d');
   } else {
-    grad.addColorStop(0.0, '#0b5cc2');
-    grad.addColorStop(0.35, '#3aa6ff');
-    grad.addColorStop(0.52, '#9ce4ff');
-    grad.addColorStop(0.58, '#dff8ff');
-    grad.addColorStop(1.0, '#6b9ab8');
+    grad.addColorStop(0.0, '#0c63c9');
+    grad.addColorStop(0.45, '#3aa6ff');
+    grad.addColorStop(0.82, '#8ce0ff');
+    grad.addColorStop(1.0, '#dff7ff');
   }
 
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, W, H);
-
-  if (mode !== 'day') {
-    // Glowing synthwave nebula wisps (electric blue & vibrant magenta clouds!)
-    const nebulae = [
-      { x: 160, y: 155, r: 150, col: 'rgba(62, 48, 255, 0.28)' },
-      { x: 340, y: 190, r: 140, col: 'rgba(255, 42, 168, 0.24)' },
-      { x: 580, y: 165, r: 165, col: 'rgba(130, 44, 255, 0.26)' },
-      { x: 820, y: 185, r: 155, col: 'rgba(40, 120, 255, 0.28)' },
-      { x: 940, y: 215, r: 120, col: 'rgba(255, 58, 165, 0.24)' },
-    ];
-    for (const n of nebulae) {
-      const ng = ctx.createRadialGradient(n.x, n.y, 10, n.x, n.y, n.r);
-      ng.addColorStop(0, n.col);
-      ng.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = ng;
-      ctx.fillRect(n.x - n.r, n.y - n.r, n.r * 2, n.r * 2);
-    }
-
-    // Crisp starfield across upper sky hemisphere
-    let stSeed = 9001;
-    const srand = () => {
-      stSeed = (stSeed * 16807) % 2147483647;
-      return (stSeed - 1) / 2147483646;
-    };
-    const starColors = ['#ffffff', '#cceeff', '#ffd4f0', '#9ee8ff', '#fff0c8'];
-    for (let i = 0; i < 620; i++) {
-      const sx = srand() * W;
-      const sy = srand() * (H * 0.48);
-      const sr = srand() > 0.88 ? 1.8 : (srand() > 0.55 ? 1.2 : 0.8);
-      ctx.fillStyle = starColors[Math.floor(srand() * starColors.length)];
-      ctx.globalAlpha = 0.45 + srand() * 0.55;
-      ctx.beginPath();
-      ctx.arc(sx, sy, sr, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1.0;
-
-    // Distant 360-degree synthwave mountain silhouette ridge right along the horizon!
-    const horizY = H * 0.525;
-    ctx.beginPath();
-    ctx.moveTo(0, horizY + 26);
-    for (let x = 0; x <= W; x += 12) {
-      const t = (x / W) * Math.PI * 2;
-      const ridge =
-        Math.abs(Math.sin(t * 5.0 + 0.4)) * 22 +
-        Math.abs(Math.sin(t * 13.0 + 1.7)) * 11 +
-        Math.abs(Math.cos(t * 23.0)) * 5;
-      ctx.lineTo(x, horizY - ridge + 6);
-    }
-    ctx.lineTo(W, horizY + 26);
-    ctx.closePath();
-    ctx.fillStyle = mode === 'sunset' ? '#140826' : '#080514';
-    ctx.fill();
-    ctx.strokeStyle = mode === 'sunset' ? 'rgba(255, 78, 178, 0.58)' : 'rgba(90, 210, 255, 0.45)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function createSynthwaveSunTexture() {
-  const S = 512;
-  const canvas = document.createElement('canvas');
-  canvas.width = S;
-  canvas.height = S;
-  const ctx = canvas.getContext('2d');
-  const cx = S / 2;
-  const cy = S / 2;
-  const r = S * 0.36;
-
-  // Soft outer sunset aura glow
-  const halo = ctx.createRadialGradient(cx, cy, r * 0.75, cx, cy, S * 0.5);
-  halo.addColorStop(0, 'rgba(255, 160, 70, 0.55)');
-  halo.addColorStop(0.5, 'rgba(255, 46, 154, 0.25)');
-  halo.addColorStop(1, 'rgba(255, 46, 154, 0)');
-  ctx.fillStyle = halo;
-  ctx.fillRect(0, 0, S, S);
-
-  // Main clipped sun circle with iconic Outrun vertical gradient
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(cx, cy, r, 0, Math.PI * 2);
-  ctx.clip();
-
-  const sg = ctx.createLinearGradient(0, cy - r, 0, cy + r);
-  sg.addColorStop(0.0, '#fff7a8');
-  sg.addColorStop(0.28, '#ffcf54');
-  sg.addColorStop(0.54, '#ff6d4a');
-  sg.addColorStop(0.76, '#ff2a94');
-  sg.addColorStop(1.0, '#7c1cff');
-  ctx.fillStyle = sg;
-  ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
-
-  // Classic Outrun horizontal scanline slices across lower half of the sun!
-  ctx.globalCompositeOperation = 'destination-out';
-  const stripes = [
-    { y: 0.08, h: 0.022 },
-    { y: 0.20, h: 0.030 },
-    { y: 0.33, h: 0.038 },
-    { y: 0.47, h: 0.048 },
-    { y: 0.62, h: 0.058 },
-    { y: 0.78, h: 0.072 },
-  ];
-  for (const st of stripes) {
-    ctx.fillStyle = '#000000';
-    ctx.fillRect(cx - r - 2, cy + st.y * r, r * 2 + 4, st.h * r);
-  }
-  ctx.restore();
-
+  ctx.fillRect(0, 0, 32, 256);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -590,17 +470,15 @@ export function buildWorld(scene) {
   const skyDome = new THREE.Mesh(skyGeo, skyMat);
   scene.add(skyDome);
 
-  // Iconic Outrun Striped Synthwave Sun over the ocean!
-  const sunGeo = new THREE.PlaneGeometry(290, 290);
+  // Retro-modern Vice Sun over the ocean (reverted to clean original style)
+  const sunGeo = new THREE.CircleGeometry(72, 32);
   const sunMat = new THREE.MeshBasicMaterial({
-    map: createSynthwaveSunTexture(),
-    transparent: true,
-    depthWrite: false,
+    color: 0xffb366,
     fog: false,
   });
   const sunDisc = new THREE.Mesh(sunGeo, sunMat);
-  sunDisc.position.set(620, 125, -180);
-  sunDisc.lookAt(0, 35, 0);
+  sunDisc.position.set(620, 130, -180);
+  sunDisc.lookAt(0, 20, 0);
   scene.add(sunDisc);
 
   // Base city ground (sidewalk concrete)
@@ -903,15 +781,23 @@ export function buildWorld(scene) {
     }
   }
 
-  // Beach umbrellas & lifeguard towers
-  const umbrellaColors = [0xff4791, 0x00e5ff, 0xffd166, 0x9b5de5];
-  for (let z = -240; z <= 240; z += 45) {
-    const umb = createBeachUmbrella(
-      332 + (rand() - 0.5) * 14,
-      z,
-      umbrellaColors[Math.floor(rand() * umbrellaColors.length)]
-    );
-    scene.add(umb);
+  // 3D Beach Resort Sets: 3D Striped Umbrellas + Loungers + Sunbathing NPCs + Cocktail/Fruit Side Tables!
+  const umbrellaColors = [0xff4791, 0x00c8e8, 0xffbe3b, 0x9b5de5, 0xff6240];
+  const swimNPCs = [];
+  for (let z = -230; z <= 230; z += 38) {
+    const bx = 328 + (rand() - 0.5) * 14;
+    const colHex = umbrellaColors[Math.floor(rand() * umbrellaColors.length)];
+    const resortSet = createBeachResortSet(bx, z, colHex, rand);
+    scene.add(resortSet);
+  }
+
+  // Swimming & Floating NPCs in the Ocean!
+  for (let i = 0; i < 12; i++) {
+    const sx = oceanStartX + 10 + rand() * 32;
+    const sz = -220 + i * 40 + (rand() - 0.5) * 16;
+    const swimmer = createOceanSwimmerNPC(sx, sz, i, rand);
+    scene.add(swimmer.group);
+    swimNPCs.push(swimmer);
   }
 
   // Street lamps along major boulevards
@@ -1032,7 +918,7 @@ export function buildWorld(scene) {
       dirLight.intensity = 1.9;
       dirLight.position.set(240, 95, -120);
       sunDisc.visible = true;
-      sunMat.color.setHex(0xffffff);
+      sunMat.color.setHex(0xffaa5e);
       neonMaterials.forEach((m) => (m.emissiveIntensity = 2.1));
     } else if (mode === 'night') {
       scene.fog = new THREE.FogExp2(0x0b071c, 0.003);
@@ -1076,6 +962,15 @@ export function buildWorld(scene) {
     const sway = Math.sin(time * 1.6) * 0.035;
     for (let i = 0; i < palmTrees.length; i++) {
       palmTrees[i].rotation.z = sway * (i % 2 === 0 ? 1 : -1);
+    }
+
+    // Animate swimming/floating NPCs in the ocean
+    for (const s of swimNPCs) {
+      const t = time * 1.7 + s.phase;
+      s.group.position.y = -0.22 + Math.sin(t) * 0.11;
+      s.group.position.z = s.baseZ + Math.sin(time * 0.35 + s.phase) * 2.4;
+      s.armL.rotation.x = -1.2 + Math.sin(t * 1.4) * 0.65;
+      s.armR.rotation.x = -1.2 - Math.sin(t * 1.4) * 0.65;
     }
   }
 
@@ -1181,22 +1076,239 @@ function createPalmTree(x, z) {
   return group;
 }
 
-function createBeachUmbrella(x, z, colorHex) {
-  const group = new THREE.Group();
-  const pole = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.08, 0.08, 3.2, 6),
-    new THREE.MeshStandardMaterial({ color: 0xffffff })
-  );
-  pole.position.y = 1.6;
-  group.add(pole);
+// Shared 3D Beach Resort Assets (3D striped umbrellas, loungers, cocktail/fruit tables, beach & ocean NPCs!)
+let sharedBeachAssets = null;
+function getBeachAssets() {
+  if (sharedBeachAssets) return sharedBeachAssets;
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x8b6240, roughness: 0.85 });
+  const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf4f5f7, roughness: 0.65 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x161820, metalness: 0.7, roughness: 0.15 });
+  const skinTones = [0xe4b692, 0xc98c63, 0xf0c7a8, 0x8d583a].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.75 }));
+  const swimColors = [0xff3e9d, 0x00c8e8, 0xffbe3b, 0x2ec4b6, 0xff5a36, 0x7b4dff].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.7 }));
+  const cocktailMats = [0xff4d88, 0x38e4ff, 0xffc43d, 0x56f07e].map((c) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.25, roughness: 0.2 }));
+  const fruitBowlMat = new THREE.MeshStandardMaterial({ color: 0xf5efe6, roughness: 0.5 });
+  const melonMat = new THREE.MeshStandardMaterial({ color: 0xe63956, roughness: 0.55 });
+  const orangeMat = new THREE.MeshStandardMaterial({ color: 0xff8c24, roughness: 0.6 });
+  const pineMat = new THREE.MeshStandardMaterial({ color: 0xf2c94c, roughness: 0.7 });
 
-  const top = new THREE.Mesh(
-    new THREE.ConeGeometry(2.3, 0.9, 8),
-    new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.7 })
-  );
-  top.position.y = 3.2;
-  group.add(top);
+  sharedBeachAssets = {
+    woodMat, whiteMat, glassMat, skinTones, swimColors, cocktailMats,
+    fruitBowlMat, melonMat, orangeMat, pineMat,
+    poleGeo: new THREE.CylinderGeometry(0.055, 0.065, 3.1, 8),
+    canopyGeo: new THREE.ConeGeometry(2.35, 0.78, 8, 1, true),
+    valanceGeo: new THREE.CylinderGeometry(2.35, 2.35, 0.24, 8, 1, true),
+    finialGeo: new THREE.SphereGeometry(0.11, 6, 6),
+    loungerBaseGeo: new THREE.BoxGeometry(0.86, 0.12, 2.05),
+    loungerBackGeo: new THREE.BoxGeometry(0.82, 0.10, 0.85),
+    loungerLegGeo: new THREE.BoxGeometry(0.07, 0.34, 0.07),
+    tableTopGeo: new THREE.CylinderGeometry(0.42, 0.42, 0.06, 12),
+    tableLegGeo: new THREE.CylinderGeometry(0.045, 0.06, 0.56, 8),
+    cupGeo: new THREE.CylinderGeometry(0.065, 0.042, 0.17, 8),
+    strawGeo: new THREE.CylinderGeometry(0.008, 0.008, 0.16, 4),
+    bowlGeo: new THREE.CylinderGeometry(0.19, 0.12, 0.09, 10),
+    fruitGeo: new THREE.SphereGeometry(0.058, 6, 6),
+    ringGeo: new THREE.TorusGeometry(0.46, 0.14, 8, 16),
+  };
+  return sharedBeachAssets;
+}
+
+function createStripedUmbrellaTexture(colorHex) {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 64;
+  const ctx = c.getContext('2d');
+  const hex = '#' + colorHex.toString(16).padStart(6, '0');
+  for (let i = 0; i < 8; i++) {
+    ctx.fillStyle = i % 2 === 0 ? hex : '#ffffff';
+    ctx.fillRect(i * 32, 0, 32, 64);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createBeachResortSet(x, z, colorHex, rand) {
+  const A = getBeachAssets();
+  const group = new THREE.Group();
+
+  // 1. 3D Octagonal Striped Beach Umbrella (with ribbed canopy, valance, tilted wooden pole & finial!)
+  const umb = new THREE.Group();
+  const pole = new THREE.Mesh(A.poleGeo, A.woodMat);
+  pole.position.y = 1.5;
+  umb.add(pole);
+
+  const canopyMat = new THREE.MeshStandardMaterial({
+    map: createStripedUmbrellaTexture(colorHex),
+    roughness: 0.72,
+    side: THREE.DoubleSide,
+  });
+  const canopy = new THREE.Mesh(A.canopyGeo, canopyMat);
+  canopy.position.y = 2.95;
+  umb.add(canopy);
+
+  const valance = new THREE.Mesh(A.valanceGeo, canopyMat);
+  valance.position.y = 2.46;
+  umb.add(valance);
+
+  const finial = new THREE.Mesh(A.finialGeo, A.woodMat);
+  finial.position.y = 3.36;
+  umb.add(finial);
+
+  umb.rotation.z = -0.10;
+  group.add(umb);
+
+  // 2. Two 3D Beach Loungers (Şezlong) flanking the umbrella facing the ocean!
+  const towelMat = A.swimColors[Math.floor(rand() * A.swimColors.length)];
+  for (const side of [-1, 1]) {
+    const lg = new THREE.Group();
+    const base = new THREE.Mesh(A.loungerBaseGeo, A.whiteMat);
+    base.position.y = 0.36;
+    lg.add(base);
+
+    // Striped towel/mattress pad
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.06, 1.92), towelMat);
+    pad.position.y = 0.44;
+    lg.add(pad);
+
+    // Reclined backrest
+    const back = new THREE.Mesh(A.loungerBackGeo, A.whiteMat);
+    back.position.set(0, 0.65, -0.68);
+    back.rotation.x = 0.58;
+    lg.add(back);
+
+    const backPad = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.05, 0.78), towelMat);
+    backPad.position.set(0, 0.70, -0.64);
+    backPad.rotation.x = 0.58;
+    lg.add(backPad);
+
+    // 4 frame legs
+    for (const lx of [-0.36, 0.36]) {
+      for (const lz of [-0.82, 0.82]) {
+        const leg = new THREE.Mesh(A.loungerLegGeo, A.woodMat);
+        leg.position.set(lx, 0.18, lz);
+        lg.add(leg);
+      }
+    }
+
+    // Put a Sunbathing NPC on the loungers!
+    if (side === 1 || rand() > 0.35) {
+      const skin = A.skinTones[Math.floor(rand() * A.skinTones.length)];
+      const swim = A.swimColors[Math.floor(rand() * A.swimColors.length)];
+      const npc = new THREE.Group();
+
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.16, 0.56), swim);
+      torso.position.set(0, 0.66, -0.25);
+      torso.rotation.x = 0.45;
+      npc.add(torso);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 8), skin);
+      head.position.set(0, 0.90, -0.58);
+      npc.add(head);
+
+      const shades = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.045, 0.06), A.glassMat);
+      shades.position.set(0, 0.94, -0.49);
+      npc.add(shades);
+
+      // Legs stretched along the lounger
+      for (const lx of [-0.10, 0.10]) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.048, 0.82, 6), skin);
+        leg.rotation.x = Math.PI / 2;
+        leg.position.set(lx, 0.52, 0.42);
+        npc.add(leg);
+      }
+      // Relaxed arms
+      for (const ax of [-0.24, 0.24]) {
+        const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.48, 6), skin);
+        arm.rotation.x = 1.25;
+        arm.position.set(ax, 0.62, -0.15);
+        npc.add(arm);
+      }
+      lg.add(npc);
+    }
+
+    lg.position.set(0.35, 0, side * 1.45);
+    lg.rotation.y = Math.PI / 2; // Facing East toward the ocean!
+    group.add(lg);
+  }
+
+  // 3. Small Cocktail & Fruit Side Table between the two loungers!
+  const tbl = new THREE.Group();
+  const tLeg = new THREE.Mesh(A.tableLegGeo, A.woodMat);
+  tLeg.position.y = 0.28;
+  tbl.add(tLeg);
+  const tTop = new THREE.Mesh(A.tableTopGeo, A.woodMat);
+  tTop.position.y = 0.57;
+  tbl.add(tTop);
+
+  // Two tropical cocktail glasses with tiny straws!
+  for (let c = 0; c < 2; c++) {
+    const cMat = A.cocktailMats[Math.floor(rand() * A.cocktailMats.length)];
+    const cup = new THREE.Mesh(A.cupGeo, cMat);
+    cup.position.set(-0.14 + c * 0.26, 0.68, -0.12 + c * 0.08);
+    tbl.add(cup);
+    const straw = new THREE.Mesh(A.strawGeo, A.whiteMat);
+    straw.position.set(-0.12 + c * 0.26, 0.79, -0.12 + c * 0.08);
+    straw.rotation.z = 0.25;
+    tbl.add(straw);
+  }
+
+  // Fruit platter bowl (watermelon, oranges, pineapple!)
+  const bowl = new THREE.Mesh(A.bowlGeo, A.fruitBowlMat);
+  bowl.position.set(0.04, 0.64, 0.14);
+  tbl.add(bowl);
+  const f1 = new THREE.Mesh(A.fruitGeo, A.melonMat);
+  f1.position.set(-0.02, 0.70, 0.14);
+  tbl.add(f1);
+  const f2 = new THREE.Mesh(A.fruitGeo, A.orangeMat);
+  f2.position.set(0.09, 0.70, 0.16);
+  tbl.add(f2);
+  const f3 = new THREE.Mesh(A.fruitGeo, A.pineMat);
+  f3.position.set(0.04, 0.72, 0.09);
+  tbl.add(f3);
+
+  tbl.position.set(0.85, 0, 0);
+  group.add(tbl);
 
   group.position.set(x, 0, z);
   return group;
+}
+
+function createOceanSwimmerNPC(x, z, idx, rand) {
+  const A = getBeachAssets();
+  const group = new THREE.Group();
+  const skin = A.skinTones[idx % A.skinTones.length];
+  const swim = A.swimColors[idx % A.swimColors.length];
+
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.34, 0.22), swim);
+  torso.position.y = -0.02;
+  group.add(torso);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.145, 8, 8), skin);
+  head.position.y = 0.28;
+  group.add(head);
+
+  const shades = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.05, 0.06), A.glassMat);
+  shades.position.set(0, 0.29, 0.12);
+  group.add(shades);
+
+  const armGeo = new THREE.CylinderGeometry(0.05, 0.045, 0.44, 6);
+  armGeo.translate(0, -0.2, 0);
+  const armL = new THREE.Mesh(armGeo, skin);
+  armL.position.set(0.24, 0.12, 0);
+  group.add(armL);
+  const armR = new THREE.Mesh(armGeo, skin);
+  armR.position.set(-0.24, 0.12, 0);
+  group.add(armR);
+
+  // Colorful inflatable swim ring on half the ocean NPCs!
+  if (idx % 2 === 0) {
+    const ringMat = A.cocktailMats[idx % A.cocktailMats.length];
+    const ring = new THREE.Mesh(A.ringGeo, ringMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.04;
+    group.add(ring);
+  }
+
+  group.position.set(x, -0.22, z);
+  group.rotation.y = rand() * Math.PI * 2;
+  return { group, armL, armR, baseZ: z, phase: rand() * Math.PI * 2 };
 }

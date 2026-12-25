@@ -78,6 +78,8 @@ class TrafficCar {
     });
     this.wheels = wheels;
     this.group.add(clone);
+    // Add driver NPC inside Challenger driver's seat!
+    this.group.add(this.buildDriverNPC(0.34, 0.92, -0.05));
   }
 
   buildMesh() {
@@ -120,7 +122,33 @@ class TrafficCar {
       }
     }
 
+    // Driver NPC visible through windshield/cabin
+    group.add(this.buildDriverNPC(0.32, 1.05, 0.05));
     return group;
+  }
+
+  buildDriverNPC(x, y, z) {
+    const npc = new THREE.Group();
+    const skinColors = [0xe2b18d, 0xc78960, 0x8f593b, 0xf0c9ab];
+    const shirtColors = [0xff4d88, 0x2ec4b6, 0xf4f5f7, 0x3a6ea5, 0xffbe3b];
+    const skin = new THREE.MeshStandardMaterial({ color: skinColors[Math.floor(Math.random() * skinColors.length)], roughness: 0.75 });
+    const shirt = new THREE.MeshStandardMaterial({ color: shirtColors[Math.floor(Math.random() * shirtColors.length)], roughness: 0.8 });
+    const shadesMat = new THREE.MeshStandardMaterial({ color: 0x111318, metalness: 0.6, roughness: 0.2 });
+
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.36, 0.22), shirt);
+    torso.position.y = -0.14;
+    npc.add(torso);
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.135, 8, 8), skin);
+    head.position.y = 0.16;
+    npc.add(head);
+
+    const shades = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.045, 0.06), shadesMat);
+    shades.position.set(0, 0.17, 0.11);
+    npc.add(shades);
+
+    npc.position.set(x, y, z);
+    return npc;
   }
 
   onHit(ix, iz) {

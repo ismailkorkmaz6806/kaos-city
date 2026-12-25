@@ -816,3 +816,22 @@ kbd {
   color: #fff;
   box-shadow: 0 0 12px rgba(255, 62, 157, 0.5);
 }
+
+/* Floating Interact / Swimming Prompt */
+#interact-prompt {
+  position: absolute;
+  bottom: 74px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 9px 20px;
+  border-radius: 999px;
+  background: rgba(12, 8, 24, 0.84);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(94, 250, 255, 0.65);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55), 0 0 18px rgba(0, 229, 255, 0.28);
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+  color: #ffffff;
+  white-space: nowrap;
+}

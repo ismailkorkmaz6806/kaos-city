@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { buildWorld } from './world.js?v=27';
+import { buildWorld } from './world.js?v=28';
 import { PlayerCar } from './car.js?v=26';
-import { createTrafficSystem } from './traffic.js?v=26';
+import { createTrafficSystem } from './traffic.js?v=28';
+import { PlayerCharacter } from './player.js?v=28';
 import { CarAudio } from './audio.js';
 import { GameHUD } from './hud.js';
 import { FallbackCanvasRenderer } from './fallback2d.js';
@@ -128,12 +129,16 @@ function updateEnvironmentReflections(mode) {
 
 updateEnvironmentReflections('sunset');
 
-// Build GTA 6 / Vice Leonida world, car, traffic, audio, HUD
+// Build GTA 6 / Vice Leonida world, car, on-foot character, traffic, audio, HUD
 const world = buildWorld(scene);
 const car = new PlayerCar(scene);
+const player = new PlayerCharacter(scene);
 const traffic = createTrafficSystem(scene, world.roadCoords, 16);
 const audio = new CarAudio();
 const hud = new GameHUD();
+const interactPrompt = document.getElementById('interact-prompt');
+let isOnFoot = false;
+let footCamYaw = car.heading;
 
 // Input State
 const input = {
@@ -178,7 +183,7 @@ let timeModeIdx = 0;
 function setCameraMode(idx) {
   camModeIdx = ((idx % CAM_MODES.length) + CAM_MODES.length) % CAM_MODES.length;
   const mode = CAM_MODES[camModeIdx];
-  car.setCockpitView(mode.id === 'cockpit');
+  if (!isOnFoot) car.setCockpitView(mode.id === 'cockpit');
   hud.setCamLabel(mode.label);
   document.querySelectorAll('.cam-pill').forEach((btn, i) => {
     btn.classList.toggle('active', i === camModeIdx);
@@ -203,8 +208,39 @@ function cycleCarColor() {
 }
 
 function resetCar() {
+  if (isOnFoot) {
+    player.exitOnFoot();
+    isOnFoot = false;
+    car.setCockpitView(CAM_MODES[camModeIdx].id === 'cockpit');
+    if (interactPrompt) interactPrompt.classList.add('hidden');
+  }
   car.reset();
   mouseLookYaw = 0;
+}
+
+function toggleOnFoot() {
+  if (!gameStarted) return;
+  if (!isOnFoot) {
+    car.vel.multiplyScalar(0.15);
+    car.isDrifting = false;
+    car.isNitro = false;
+    isOnFoot = true;
+    car.setCockpitView(false);
+    player.enterOnFoot(car);
+    footCamYaw = car.heading;
+    mouseLookYaw = 0;
+    mouseLookPitch = 0.14;
+  } else {
+    const distToCar = player.pos.distanceTo(car.pos);
+    if (distToCar < 6.5) {
+      player.exitOnFoot();
+      isOnFoot = false;
+      car.setCockpitView(CAM_MODES[camModeIdx].id === 'cockpit');
+      mouseLookYaw = 0;
+      mouseLookPitch = 0;
+      if (interactPrompt) interactPrompt.classList.add('hidden');
+    }
+  }
 }
 
 // Start / Showroom UI & ARABALARIM Customizer
@@ -351,6 +387,9 @@ window.addEventListener('keydown', (e) => {
     case 'KeyN':
       car.cycleRadio();
       break;
+    case 'KeyF':
+      toggleOnFoot();
+      break;
     case 'KeyH':
       hud.toggleControlsHint();
       break;
@@ -460,6 +499,36 @@ function updateCamera(dt, elapsed) {
       car.pos.z + Math.cos(angle) * 6.8
     );
     camera.lookAt(car.pos.x, car.pos.y + 0.78, car.pos.z);
+    return;
+  }
+
+  if (isOnFoot) {
+    // GTA-style 3rd-person on-foot & swimming follow camera (drag mouse to orbit 360°, scroll to zoom)
+    const viewAngle = footCamYaw + mouseLookYaw;
+    const fwdX = Math.sin(viewAngle);
+    const fwdZ = Math.cos(viewAngle);
+    const dist = Math.max(2.6, 4.8 + camZoomOffset);
+    const height = Math.max(0.8, 2.25 + mouseLookPitch * 3.0);
+
+    camera.fov += (62 - camera.fov) * Math.min(1, 6 * dt);
+    camera.updateProjectionMatrix();
+
+    const desiredPos = new THREE.Vector3(
+      player.pos.x - fwdX * dist,
+      Math.max(0.45, player.pos.y + height),
+      player.pos.z - fwdZ * dist
+    );
+    camPos.lerp(desiredPos, Math.min(1, 11 * dt));
+    camera.position.copy(camPos);
+
+    const lookY = player.isSwimming ? player.pos.y + 0.55 : player.pos.y + 1.38;
+    const desiredTarget = new THREE.Vector3(
+      player.pos.x + fwdX * 1.4,
+      lookY,
+      player.pos.z + fwdZ * 1.4
+    );
+    camLookTarget.lerp(desiredTarget, Math.min(1, 14 * dt));
+    camera.lookAt(camLookTarget);
     return;
   }
 
@@ -576,15 +645,54 @@ function animate() {
   const elapsed = clock.elapsedTime;
 
   if (gameStarted) {
-    car.update(dt, input, world, traffic.cars);
-    traffic.update(dt, car.pos);
-    audio.update(car);
-    hud.update(dt, car, world, traffic.cars);
+    if (isOnFoot) {
+      const camYaw = footCamYaw + mouseLookYaw;
+      player.update(dt, input, world, camYaw);
+      car.vel.multiplyScalar(Math.exp(-5 * dt));
+      car.rpm = Math.max(0.08, car.rpm * Math.exp(-4 * dt));
+      car.speedKmh = 0;
+      car.updateSmoke(dt);
+      traffic.update(dt, player.pos);
+      audio.update(car);
+      hud.update(dt, {
+        pos: player.pos,
+        heading: player.heading,
+        speedKmh: Math.round(Math.hypot(player.vel.x, player.vel.z) * 3.6),
+        gear: player.isSwimming ? 'YÜZ' : 'YÜR',
+        rpm: 0,
+        nitro: car.nitro,
+        health: car.health,
+        totalScore: car.totalScore,
+        isNitro: false,
+        currentDriftScore: 0,
+        lastStuntAward: 0,
+      }, world, traffic.cars);
+
+      if (interactPrompt) {
+        const distToCar = player.pos.distanceTo(car.pos);
+        if (distToCar < 6.5) {
+          interactPrompt.textContent = '[F] Araca Bin';
+          interactPrompt.classList.remove('hidden');
+        } else if (player.isSwimming) {
+          interactPrompt.textContent = 'YÜZÜYORSUN — Kumsala çıkıp [F] ile araca binebilirsin';
+          interactPrompt.classList.remove('hidden');
+        } else {
+          interactPrompt.classList.add('hidden');
+        }
+      }
+      world.update(elapsed, player.pos);
+    } else {
+      car.update(dt, input, world, traffic.cars);
+      traffic.update(dt, car.pos);
+      audio.update(car);
+      hud.update(dt, car, world, traffic.cars);
+      if (interactPrompt) interactPrompt.classList.add('hidden');
+      world.update(elapsed, car.pos);
+    }
   } else {
     traffic.update(dt, car.pos);
+    world.update(elapsed, car.pos);
   }
-
-  world.update(elapsed, car.pos);
 
   if (useWebGL) {
     updateCamera(dt, elapsed);

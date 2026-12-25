@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LEONIDA DRIVE — GTA 6 Tarzı 3D Araba Sürme</title>
-  <link rel="stylesheet" href="style.css?v=26" />
+  <link rel="stylesheet" href="style.css?v=28" />
   <script type="importmap">
     {
       "imports": {
@@ -118,6 +118,7 @@
           <span><kbd>SPACE</kbd> Drift</span>
           <span><kbd>SHIFT</kbd> Nitro</span>
           <span><kbd>3</kbd> Kokpit</span>
+          <span><kbd>F</kbd> İn / Yüz</span>
         </div>
       </div>
       <button id="start-btn" class="play-btn">OYNA</button>
@@ -133,8 +134,9 @@
         <span class="hint-key">[H] Gizle</span>
       </div>
       <div class="controls-list">
-        <div><b>WASD / Oklar</b> Sürüş</div>
-        <div><b>SPACE</b> Drift (El Freni)</div>
+        <div><b>WASD / Oklar</b> Sürüş / Yürü / Yüz</div>
+        <div><b>F</b> Araçtan İn / Bin (Yürü &amp; Yüz)</div>
+        <div><b>SPACE</b> Drift / Zıpla</div>
         <div><b>SHIFT</b> Nitro Boost</div>
         <div><b>C / 1-6</b> Kamera (<span id="cam-mode-label">1: GTA Takip</span>)</div>
         <div><b>Q</b> Arkaya Bak (Dikiz)</div>
@@ -188,7 +190,8 @@
       </div>
     </div>
 
-    <!-- Bottom Center: Quick Camera Switcher Bar -->
+    <!-- Bottom Center: On-Foot / Car Interact Prompt & Quick Camera Switcher Bar -->
+    <div id="interact-prompt" class="hidden">[F] Araca Bin</div>
     <div id="cam-bar">
       <button class="cam-pill active" data-cam="0">1 Takip</button>
       <button class="cam-pill" data-cam="1">2 Geniş</button>
@@ -219,6 +222,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=27"></script>
+  <script type="module" src="js/main.js?v=28"></script>
 </body>
 </html>
