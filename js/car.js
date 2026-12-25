@@ -55,9 +55,12 @@ export class PlayerCar {
     this.wheels = [];
     this.frontWheelPivots = [];
     this.glbPaintMaterials = [];
+    this.glbRimMaterials = [];
     this.glbBrakeMaterials = [];
     this.glbGlassMaterials = [];
     this.glbRoughInteriorMeshes = [];
+    this.interiorSeatMats = [];
+    this.interiorDashMats = [];
     this.interiorRoot = null;
     this.steeringWheel = null;
     this.rpmNeedle = null;
@@ -69,9 +72,25 @@ export class PlayerCar {
     this.clusterCanvas = null;
     this.clusterCtx = null;
     this.clusterTex = null;
+    this.infotainTimer = 0;
+    this.infotainCanvas = null;
+    this.infotainCtx = null;
+    this.infotainTex = null;
+    this.lastWorld = null;
+    this.lastTraffic = [];
+    this.radioStations = [
+      { freq: '104.5', name: 'VICE FM', track: 'Midnight Neon Cruise', accent: '#ff3e9d' },
+      { freq: '98.7', name: 'LEONIDA RAP', track: 'Ocean Drive Flow', accent: '#ffbe3b' },
+      { freq: '88.3', name: 'FLASHBACK 80s', track: 'Palm Beach Synth', accent: '#26f0ff' },
+      { freq: '101.9', name: 'SUNSET WAVE', track: 'Golden Coastline', accent: '#ff7a45' },
+    ];
+    this.radioIndex = 0;
+    this.eqPhase = 0;
     this.proceduralBodyGroup = new THREE.Group();
     this.bodyGroup.add(this.proceduralBodyGroup);
     this.proceduralWheelPivots = [];
+    this.hijackedMesh = null;
+    this.hijackedType = null;
     this.buildCarMesh();
     this.buildCockpitInterior();
     this.loadBlenderModel();
@@ -306,7 +325,7 @@ export class PlayerCar {
 
     const loader = new GLTFLoader();
     loader.load(
-      './models/challenger_interior.glb?v=19',
+      './models/challenger_interior.glb?v=24',
       (gltf) => {
         const interior = gltf.scene;
         interior.traverse((child) => {
@@ -314,8 +333,12 @@ export class PlayerCar {
             child.castShadow = true;
             child.receiveShadow = true;
 
-            if (child.name === 'XJ_ClusterDials') {
+            if (child.name === 'XJ_ClusterDials' || child.name === 'Hybrid_ClusterScreen') {
               this.initClusterScreen(child);
+              return;
+            }
+            if (child.name === 'Hybrid_InfotainScreen') {
+              this.initInfotainScreen(child);
               return;
             }
 
@@ -327,6 +350,11 @@ export class PlayerCar {
               if ('clearcoatRoughness' in m) m.clearcoatRoughness = 1.0;
               if ('envMapIntensity' in m) {
                 const nm = m.name || '';
+                if (nm === 'XJ_SeatLeather_Tan') {
+                  if (!this.interiorSeatMats.includes(m)) this.interiorSeatMats.push(m);
+                } else if (nm === 'V2_Leather' || nm === 'XJ_PlasticMatteBlack') {
+                  if (!this.interiorDashMats.includes(m)) this.interiorDashMats.push(m);
+                }
                 if (nm === 'V2_FabricHeadliner' || nm === 'XJ_CarpetAnthracite' || nm === 'V2_Carpet' || nm === 'XJ_RedStitch' || nm === 'V2_StitchStrip') {
                   m.envMapIntensity = 0.14;
                 } else if (nm === 'XJ_PlasticMatteBlack' || nm.startsWith('V2_Plastic') || nm === 'V2_MatteBlackTrim') {
@@ -546,13 +574,218 @@ export class PlayerCar {
     this.clusterTex.needsUpdate = true;
   }
 
+  initInfotainScreen(mesh) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 284;
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.flipY = false;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+
+    this.infotainCanvas = canvas;
+    this.infotainCtx = canvas.getContext('2d');
+    this.infotainTex = tex;
+
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    mesh.material = new THREE.MeshStandardMaterial({
+      name: 'Hybrid_InfotainUI_Live',
+      map: tex,
+      emissiveMap: tex,
+      emissive: new THREE.Color(0xffffff),
+      emissiveIntensity: 0.88,
+      roughness: 0.32,
+      metalness: 0.05,
+      envMapIntensity: 0.20,
+      side: THREE.DoubleSide,
+    });
+    this.drawInfotainCanvas(this.lastWorld, this.lastTraffic);
+  }
+
+  cycleRadio() {
+    this.radioIndex = (this.radioIndex + 1) % this.radioStations.length;
+    if (this.infotainCtx) this.drawInfotainCanvas(this.lastWorld, this.lastTraffic);
+    return this.radioStations[this.radioIndex];
+  }
+
+  drawInfotainCanvas(world, trafficCars) {
+    const ctx = this.infotainCtx;
+    if (!ctx || !this.infotainTex) return;
+    const W = this.infotainCanvas.width;
+    const H = this.infotainCanvas.height;
+
+    ctx.fillStyle = '#0c1018';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#141a26';
+    ctx.fillRect(0, 0, W, 34);
+    ctx.fillStyle = 'rgba(255,255,255,0.1)';
+    ctx.fillRect(0, 33, W, 1);
+
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+    ctx.font = 'bold 16px sans-serif';
+    ctx.fillStyle = '#f4f7fb';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`${hh}:${mm}`, 14, 17);
+    ctx.font = '13px sans-serif';
+    ctx.fillStyle = '#cfd8e6';
+    ctx.fillText('27°C', 74, 17);
+
+    const distInfo = world ? world.getDistrict(this.pos.x, this.pos.z) : { name: 'OCEAN DRIVE' };
+    ctx.font = 'bold 13px sans-serif';
+    ctx.fillStyle = '#ff6aa8';
+    ctx.textAlign = 'center';
+    ctx.fillText(distInfo.name, W * 0.52, 17);
+
+    ctx.textAlign = 'right';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.fillStyle = '#9ec8ff';
+    ctx.fillText('5G  GPS', W - 14, 17);
+
+    // Live Rotating GPS Map
+    const mx = 10, my = 44, mw = 304, mh = 228;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(mx, my, mw, mh);
+    ctx.clip();
+    ctx.fillStyle = '#131926';
+    ctx.fillRect(mx, my, mw, mh);
+
+    const cx = mx + mw * 0.5;
+    const cy = my + mh * 0.58;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(this.heading - Math.PI);
+    ctx.scale(0.62, 0.62);
+    ctx.translate(-this.pos.x, -this.pos.z);
+
+    ctx.fillStyle = '#806b49';
+    ctx.fillRect(WORLD_CONFIG.beachStartX - 15, -500, 95, 1000);
+    ctx.fillStyle = '#0e4c6b';
+    ctx.fillRect(WORLD_CONFIG.oceanStartX, -500, 450, 1000);
+
+    if (world && world.roadCoords) {
+      const rw = WORLD_CONFIG.roadWidth;
+      const span = WORLD_CONFIG.gridHalf * 2 * WORLD_CONFIG.blockSize + rw;
+      ctx.fillStyle = '#384056';
+      for (const rx of world.roadCoords) ctx.fillRect(rx - rw / 2, -span / 2, rw, span);
+      for (const rz of world.roadCoords) ctx.fillRect(-span / 2, rz - rw / 2, span, rw);
+      ctx.fillStyle = 'rgba(247,201,72,0.45)';
+      for (const rx of world.roadCoords) ctx.fillRect(rx - 1.2, -span / 2, 2.4, span);
+      for (const rz of world.roadCoords) ctx.fillRect(-span / 2, rz - 1.2, span, 2.4);
+    }
+    if (world && world.mapBuildings) {
+      for (const b of world.mapBuildings) {
+        ctx.fillStyle = b.isOceanDrive ? '#6b3864' : b.isDowntown ? '#26324b' : '#252a3d';
+        ctx.fillRect(b.x - b.w / 2, b.z - b.d / 2, b.w, b.d);
+      }
+    }
+    if (world && world.ramps) {
+      ctx.fillStyle = '#ffbe3b';
+      for (const r of world.ramps) {
+        ctx.beginPath(); ctx.arc(r.x, r.z, 7, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    if (trafficCars) {
+      ctx.fillStyle = 'rgba(255,255,255,0.78)';
+      for (const tc of trafficCars) {
+        ctx.beginPath(); ctx.arc(tc.pos.x, tc.pos.z, 4.5, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.fillStyle = '#ff3e9d';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, -11); ctx.lineTo(8, 8); ctx.lineTo(0, 4); ctx.lineTo(-8, 8); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.restore();
+
+    ctx.fillStyle = 'rgba(10,14,22,0.78)';
+    ctx.fillRect(mx + 8, my + 8, 28, 22);
+    ctx.font = 'bold 12px sans-serif';
+    ctx.fillStyle = '#f8fafc';
+    ctx.textAlign = 'center';
+    ctx.fillText('N', mx + 22, my + 19);
+    ctx.restore();
+
+    ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(mx, my, mw, mh);
+
+    // Right Panel: Radio & Now Playing
+    const rpx = 324, rpy = 44, rpw = 178, rph = 228;
+    const st = this.radioStations[this.radioIndex];
+    const rGrad = ctx.createLinearGradient(rpx, rpy, rpx, rpy + rph);
+    rGrad.addColorStop(0, '#192132');
+    rGrad.addColorStop(1, '#101520');
+    ctx.fillStyle = rGrad;
+    ctx.fillRect(rpx, rpy, rpw, rph);
+    ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+    ctx.strokeRect(rpx, rpy, rpw, rph);
+
+    ctx.fillStyle = st.accent;
+    ctx.fillRect(rpx + 12, rpy + 14, 54, 18);
+    ctx.font = 'bold 10px sans-serif';
+    ctx.fillStyle = '#0c0f16';
+    ctx.textAlign = 'center';
+    ctx.fillText('ON AIR', rpx + 39, rpy + 23);
+
+    ctx.font = 'bold 13px sans-serif';
+    ctx.fillStyle = 'rgba(210,220,235,0.85)';
+    ctx.textAlign = 'right';
+    ctx.fillText(`${st.freq} FM`, rpx + rpw - 12, rpy + 23);
+
+    ctx.font = 'bold 21px sans-serif';
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'left';
+    ctx.fillText(st.name, rpx + 12, rpy + 64);
+
+    ctx.fillStyle = st.accent;
+    ctx.fillRect(rpx + 12, rpy + 82, 48, 3);
+
+    ctx.font = 'bold 12px sans-serif';
+    ctx.fillStyle = '#b9c6da';
+    ctx.fillText('NOW PLAYING', rpx + 12, rpy + 105);
+    ctx.font = '13px sans-serif';
+    ctx.fillStyle = '#eef3fa';
+    ctx.fillText(st.track, rpx + 12, rpy + 126);
+
+    const eqX = rpx + 14, eqBaseY = rpy + 188;
+    for (let i = 0; i < 8; i++) {
+      const h = 10 + Math.abs(Math.sin(this.eqPhase * 2.4 + i * 0.85)) * 32;
+      ctx.fillStyle = i % 2 === 0 ? st.accent : '#ffffff';
+      ctx.globalAlpha = 0.88;
+      ctx.fillRect(eqX + i * 19, eqBaseY - h, 12, h);
+    }
+    ctx.globalAlpha = 1.0;
+
+    ctx.fillStyle = 'rgba(255,255,255,0.08)';
+    ctx.fillRect(rpx + 12, rpy + rph - 30, rpw - 24, 20);
+    ctx.font = 'bold 10px sans-serif';
+    ctx.fillStyle = '#cfd8e6';
+    ctx.textAlign = 'center';
+    ctx.fillText('[N] Radyo Değiştir', rpx + rpw * 0.5, rpy + rph - 20);
+
+    this.infotainTex.needsUpdate = true;
+  }
+
   setCockpitView(active) {
     this.isCockpitView = active;
     if (this.cabinLight) this.cabinLight.intensity = active ? 1.05 : 0.0;
     if (this.rearCabinLight) this.rearCabinLight.intensity = active ? 0.95 : 0.0;
     if (this.lowerLeftFill) this.lowerLeftFill.intensity = active ? 0.62 : 0.0;
     if (this.lowerRightFill) this.lowerRightFill.intensity = active ? 0.62 : 0.0;
-    if (active) this.drawClusterCanvas();
+    if (active) {
+      this.drawClusterCanvas();
+      this.drawInfotainCanvas(this.lastWorld, this.lastTraffic);
+    }
     // Subtle realistic windshield glass reflection in cockpit (never obstructs road, reflects HDRI sky/neon!)
     for (const gm of this.glbGlassMaterials) {
       gm.transparent = true;
@@ -570,9 +803,10 @@ export class PlayerCar {
   loadBlenderModel() {
     const loader = new GLTFLoader();
     loader.load(
-      './models/vice_supercar.glb',
+      './models/vice_supercar.glb?v=4',
       (gltf) => {
         const model = gltf.scene;
+        const foundWheels = [];
         const glbWheels = [];
         const glbFrontPivots = [];
 
@@ -596,25 +830,33 @@ export class PlayerCar {
               if (mat.name === 'Material__298' || mat.name === 'Material__300') {
                 this.glbRoughInteriorMeshes.push(child);
               }
+              if (mat.name === 'Material__290' || mat.name === 'Material__291') {
+                if (!this.glbRimMaterials.includes(mat)) this.glbRimMaterials.push(mat);
+              }
               if (mat.name === 'TaillightLED') {
                 this.glbBrakeMaterials.push(mat);
               }
             }
           }
           if (child.name === 'Wheel_FL' || child.name === 'Wheel_FR' || child.name === 'Wheel_RL' || child.name === 'Wheel_RR') {
-            // Wrap wheel in a steer pivot if front wheel
-            if (child.name === 'Wheel_FL' || child.name === 'Wheel_FR') {
-              const steerPivot = new THREE.Group();
-              steerPivot.position.copy(child.position);
-              child.position.set(0, 0, 0);
-              const parent = child.parent;
-              parent.add(steerPivot);
-              steerPivot.add(child);
-              glbFrontPivots.push(steerPivot);
-            }
-            glbWheels.push(child);
+            foundWheels.push(child);
           }
         });
+
+        // Wrap front wheels in steer pivots AFTER traverse finishes (never mutate children during traverse!)
+        for (const w of foundWheels) {
+          if (w.name === 'Wheel_FL' || w.name === 'Wheel_FR') {
+            const steerPivot = new THREE.Group();
+            steerPivot.name = `${w.name}_SteerPivot`;
+            steerPivot.position.copy(w.position);
+            w.position.set(0, 0, 0);
+            const parent = w.parent;
+            parent.add(steerPivot);
+            steerPivot.add(w);
+            glbFrontPivots.push(steerPivot);
+          }
+          glbWheels.push(w);
+        }
 
         // Hide procedural fallback geometry and use the Blender supercar!
         this.proceduralBodyGroup.visible = false;
@@ -624,7 +866,7 @@ export class PlayerCar {
         this.bodyGroup.add(model);
         if (glbWheels.length > 0) this.wheels = glbWheels;
         if (glbFrontPivots.length > 0) this.frontWheelPivots = glbFrontPivots;
-        console.log('Blender Dodge Challenger (.glb) yüklendi!');
+        console.log(`Blender Dodge Challenger (.glb?v=2) yüklendi! (${glbWheels.length} teker, ${glbFrontPivots.length} ön yönlendirme)`);
       },
       undefined,
       (err) => {
@@ -636,11 +878,51 @@ export class PlayerCar {
   cycleColor() {
     this.colorIndex = (this.colorIndex + 1) % CAR_COLORS.length;
     const hex = CAR_COLORS[this.colorIndex].hex;
+    this.setPaintColor(hex);
+    return CAR_COLORS[this.colorIndex].name;
+  }
+
+  setPaintColor(hex) {
     this.paintMat.color.setHex(hex);
     for (const m of this.glbPaintMaterials) {
       m.color.setHex(hex);
     }
-    return CAR_COLORS[this.colorIndex].name;
+  }
+
+  setSeatColor(hex, keepOriginalMap = false) {
+    for (const m of this.interiorSeatMats) {
+      if (!m.userData.origMap && m.map) m.userData.origMap = m.map;
+      if (keepOriginalMap) {
+        m.map = m.userData.origMap || m.map;
+        m.color.setHex(0xffffff);
+      } else {
+        // Keep leather normal & roughness maps, use solid base color so any color (cream, red, gray, black, navy) is pure!
+        m.map = null;
+        m.color.setHex(hex);
+      }
+      m.needsUpdate = true;
+    }
+  }
+
+  setDashColor(hex, keepOriginalMap = false) {
+    for (const m of this.interiorDashMats) {
+      if (!m.userData.origMap && m.map) m.userData.origMap = m.map;
+      if (keepOriginalMap) {
+        m.map = m.userData.origMap || m.map;
+        m.color.setHex(0xffffff);
+      } else {
+        m.map = null;
+        m.color.setHex(hex);
+      }
+      m.needsUpdate = true;
+    }
+  }
+
+  setRimColor(hex) {
+    for (const m of this.glbRimMaterials) {
+      m.color.setHex(hex);
+      m.needsUpdate = true;
+    }
   }
 
   reset() {
@@ -691,7 +973,94 @@ export class PlayerCar {
     }
   }
 
-  update(dt, input, world, trafficCars) {
+  restoreOwnCar() {
+    if (this.hijackedMesh) {
+      this.bodyGroup.remove(this.hijackedMesh);
+      this.hijackedMesh = null;
+      this.hijackedType = null;
+    }
+    if (this.roofAddon) {
+      this.bodyGroup.remove(this.roofAddon);
+      this.roofAddon = null;
+      this.roofSirenR = null;
+      this.roofSirenB = null;
+    }
+    for (const child of this.bodyGroup.children) {
+      if (child !== this.proceduralBodyGroup) child.visible = true;
+    }
+    if (this.interiorRoot) this.interiorRoot.visible = true;
+  }
+
+  hijackTrafficVehicle(tc) {
+    this.pos.set(tc.pos.x, 0, tc.pos.z);
+    this.heading = tc.heading;
+    this.vel.set(0, 0, 0);
+    this.steerAngle = 0;
+
+    if (tc.vehicleType !== 'bus') {
+      // Hijacked Challenger, Police Challenger, or Taxi Challenger: keep full high-res Challenger + interior cockpit!
+      this.restoreOwnCar();
+      this.setPaintColor(tc.challengerColor);
+      this.hijackedType = tc.vehicleType;
+
+      if (tc.vehicleType === 'police') {
+        const addon = new THREE.Group();
+        this.roofSirenR = new THREE.MeshStandardMaterial({ color: 0xff2222, emissive: 0xff1111, emissiveIntensity: 3.8 });
+        this.roofSirenB = new THREE.MeshStandardMaterial({ color: 0x2266ff, emissive: 0x1155ff, emissiveIntensity: 0.3 });
+        const barR = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.14, 0.22), this.roofSirenR);
+        barR.position.set(0.30, 1.50, -0.05);
+        addon.add(barR);
+        const barB = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.14, 0.22), this.roofSirenB);
+        barB.position.set(-0.30, 1.50, -0.05);
+        addon.add(barB);
+        const pushBar = new THREE.Mesh(
+          new THREE.BoxGeometry(1.25, 0.32, 0.16),
+          new THREE.MeshStandardMaterial({ color: 0x14161c, metalness: 0.7, roughness: 0.4 })
+        );
+        pushBar.position.set(0, 0.56, 2.52);
+        addon.add(pushBar);
+        this.roofAddon = addon;
+        this.bodyGroup.add(addon);
+      } else if (tc.vehicleType === 'taxi') {
+        const addon = new THREE.Group();
+        const sign = new THREE.Mesh(
+          new THREE.BoxGeometry(0.70, 0.22, 0.26),
+          new THREE.MeshStandardMaterial({ color: 0xffe45e, emissive: 0xffc400, emissiveIntensity: 2.4 })
+        );
+        sign.position.set(0, 1.52, -0.05);
+        addon.add(sign);
+        this.roofAddon = addon;
+        this.bodyGroup.add(addon);
+      }
+    } else {
+      // Hijacked City Bus!
+      if (this.hijackedMesh) {
+        this.bodyGroup.remove(this.hijackedMesh);
+        this.hijackedMesh = null;
+      }
+      if (this.roofAddon) {
+        this.bodyGroup.remove(this.roofAddon);
+        this.roofAddon = null;
+      }
+      for (const child of this.bodyGroup.children) {
+        child.visible = false;
+      }
+      const clone = tc.group.clone(true);
+      clone.position.set(0, 0, 0);
+      clone.rotation.set(0, 0, 0);
+      this.hijackedMesh = clone;
+      this.hijackedType = 'bus';
+      this.bodyGroup.add(clone);
+    }
+
+    // Relocate original traffic slot far away so traffic stays populated
+    tc.pos.set(tc.pos.x, 0, tc.pos.z > 0 ? -275 : 275);
+    tc.group.position.copy(tc.pos);
+    this.group.position.copy(this.pos);
+    this.group.rotation.y = this.heading;
+  }
+
+  update(dt, input, world, trafficCars, onNpcHit = null) {
     this.collisionImpact = 0;
     this.lastStuntAward = 0;
 
@@ -896,6 +1265,39 @@ export class PlayerCar {
       }
     }
 
+    // Street NPC & Police collisions — send pedestrians flying on impact!
+    const carSpd = Math.hypot(this.vel.x, this.vel.z);
+    const checkPedList = (list, isCop) => {
+      if (!list || !world.launchNPC) return;
+      for (const npc of list) {
+        if (npc.dead || npc.arrested || (npc.ragdollTimer && npc.ragdollTimer > 0.4)) continue;
+        const dx = npc.pos.x - this.pos.x;
+        const dz = npc.pos.z - this.pos.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 2.25 && Math.abs(this.pos.y) < 2.0) {
+          const nx = dx / (dist || 0.01);
+          const nz = dz / (dist || 0.01);
+          const launchSpd = Math.max(7.5, carSpd * 1.15);
+          const upSpd = Math.min(11.5, 4.2 + carSpd * 0.25);
+          // Hard impacts deal lethal damage so high-speed hits actually kill pedestrians/cops!
+          const dmg = carSpd >= 15 ? 120 : Math.round(25 + carSpd * 6.2);
+          npc.hp = Math.max(0, (npc.hp ?? 80) - dmg);
+          const fatal = npc.hp <= 0;
+          world.launchNPC(
+            npc,
+            this.vel.x * 0.75 + nx * launchSpd * 0.65,
+            upSpd,
+            this.vel.z * 0.75 + nz * launchSpd * 0.65,
+            fatal ? 1.5 : 2.3
+          );
+          this.collisionImpact = Math.max(this.collisionImpact, Math.min(18, 8 + carSpd * 0.35));
+          if (onNpcHit) onNpcHit(npc, isCop, fatal);
+        }
+      }
+    };
+    checkPedList(world.streetNPCs, false);
+    checkPedList(world.policeNPCs, true);
+
     // Update derived metrics
     this.forwardSpeed = vFwd;
     this.lateralSpeed = vLat;
@@ -957,13 +1359,13 @@ export class PlayerCar {
     this.bodyGroup.rotation.x = this.bodyPitch;
     this.bodyGroup.rotation.z = this.bodyRoll;
 
-    // Spin wheels & steer front wheels
-    const wheelSpin = vFwd * dt * 2.5;
+    // Spin wheels at true physical rolling speed (radius = 0.36m) & steer front wheels cleanly
+    const wheelSpin = (vFwd / 0.36) * dt;
     for (const w of this.wheels) {
       w.rotation.x += wheelSpin;
     }
     for (const pivot of this.frontWheelPivots) {
-      pivot.rotation.y = this.steerAngle * 0.85;
+      pivot.rotation.y = this.steerAngle * 0.62;
     }
     if (this.steeringWheel) {
       this.steeringWheel.rotation.z = -this.steerAngle * 2.4;
@@ -977,14 +1379,26 @@ export class PlayerCar {
       this.speedNeedle.rotation.z = 2.1 - spdFrac * 4.2;
     }
 
-    // Smooth needle animation on XJ_ClusterDials when in cockpit view (~30 Hz)
+    // Smooth needle & live screen animation in cockpit view
+    this.lastWorld = world;
+    this.lastTraffic = trafficCars;
     this.displayRpm += (this.rpm - this.displayRpm) * Math.min(1, 14 * dt);
     this.displaySpeedKmh += (this.speedKmh - this.displaySpeedKmh) * Math.min(1, 14 * dt);
-    if (this.isCockpitView && this.clusterCtx) {
-      this.clusterTimer += dt;
-      if (this.clusterTimer >= 0.033) {
-        this.clusterTimer = 0;
-        this.drawClusterCanvas();
+    this.eqPhase += dt;
+    if (this.isCockpitView) {
+      if (this.clusterCtx) {
+        this.clusterTimer += dt;
+        if (this.clusterTimer >= 0.033) {
+          this.clusterTimer = 0;
+          this.drawClusterCanvas();
+        }
+      }
+      if (this.infotainCtx) {
+        this.infotainTimer += dt;
+        if (this.infotainTimer >= 0.066) {
+          this.infotainTimer = 0;
+          this.drawInfotainCanvas(world, trafficCars);
+        }
       }
     }
 
@@ -995,7 +1409,12 @@ export class PlayerCar {
       bm.emissiveIntensity = braking ? 18.0 : 6.0;
     }
 
-    // Nitro exhaust flames
+    // Nitro exhaust flames & hijacked police roof sirens!
+    if (this.roofSirenR && this.roofSirenB) {
+      const fl = Math.floor(performance.now() / 200) % 2 === 0;
+      this.roofSirenR.emissiveIntensity = fl ? 4.2 : 0.25;
+      this.roofSirenB.emissiveIntensity = fl ? 0.25 : 4.2;
+    }
     for (const f of this.nitroFlames) {
       f.visible = this.isNitro;
       if (this.isNitro) {

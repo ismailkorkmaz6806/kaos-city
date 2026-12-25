@@ -9,6 +9,13 @@ export class GameHUD {
     this.healthFill = document.getElementById('health-bar-fill');
     this.districtEl = document.getElementById('district-name');
     this.subDistrictEl = document.getElementById('sub-district');
+    this.moneyEl = document.getElementById('money-value');
+    this.wantedEl = document.getElementById('wanted-stars');
+    this.playerHpFill = document.getElementById('player-hp-fill');
+    this.playerEnergyFill = document.getElementById('player-energy-fill');
+    this.lastWantedRendered = -1;
+    this.bar1Label = document.getElementById('bar1-label');
+    this.bar2Label = document.getElementById('bar2-label');
     this.totalScoreEl = document.getElementById('total-score');
     this.driftPopup = document.getElementById('drift-popup');
     this.driftPointsEl = document.getElementById('drift-points');
@@ -48,6 +55,30 @@ export class GameHUD {
     this.nitroFill.style.width = `${Math.round(car.nitro)}%`;
     this.healthFill.style.width = `${Math.round(car.health)}%`;
     this.totalScoreEl.textContent = car.totalScore.toLocaleString('tr-TR');
+    if (this.moneyEl && typeof car.money === 'number') {
+      this.moneyEl.textContent = `$${Math.floor(car.money).toLocaleString('en-US')}`;
+    }
+    if (this.playerHpFill && typeof car.playerHealth === 'number') {
+      this.playerHpFill.style.width = `${Math.round(car.playerHealth)}%`;
+    }
+    if (this.playerEnergyFill && typeof car.playerEnergy === 'number') {
+      this.playerEnergyFill.style.width = `${Math.round(car.playerEnergy)}%`;
+    }
+    if (this.wantedEl) {
+      const wl = car.wantedLevel || 0;
+      if (wl !== this.lastWantedRendered) {
+        this.lastWantedRendered = wl;
+        if (wl > 0) {
+          this.wantedEl.innerHTML = Array.from({ length: wl }, (_, i) =>
+            `<span class="star3d" style="animation-delay:${(i * 0.16).toFixed(2)}s">★</span>`
+          ).join('');
+          this.wantedEl.classList.remove('hidden');
+        } else {
+          this.wantedEl.innerHTML = '';
+          this.wantedEl.classList.add('hidden');
+        }
+      }
+    }
 
     // Nitro screen edge glow
     this.nitroOverlay.classList.toggle('active', car.isNitro);
@@ -123,9 +154,13 @@ export class GameHUD {
       ctx.fillRect(-span / 2, rz - rw / 2, span, rw);
     }
 
-    // Buildings
+    // Buildings (Police Station in bright BLUE, Enterable villas in bright teal-green!)
     for (const b of world.mapBuildings) {
-      ctx.fillStyle = b.isOceanDrive ? '#6e3b68' : b.isDowntown ? '#2a344d' : '#2c2f42';
+      ctx.fillStyle = b.isPoliceStation
+        ? '#2288ff'
+        : b.isEnterable
+          ? '#2ee6a6'
+          : (b.isOceanDrive ? '#6e3b68' : b.isDowntown ? '#2a344d' : '#2c2f42');
       ctx.fillRect(b.x - b.w / 2, b.z - b.d / 2, b.w, b.d);
     }
 
