@@ -93,9 +93,30 @@ export class PlayerCharacter {
     hair.position.set(0, 0.14, -0.015);
     this.headGroup.add(hair);
 
-    const shades = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.055, 0.07), glassMat);
-    shades.position.set(0, 0.13, 0.13);
-    this.headGroup.add(shades);
+    // Stylish Two-Lens Sunglasses (thin metallic frame, bridge, two dark lenses & temples!)
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 0.85, roughness: 0.2 });
+    const lensMat = new THREE.MeshStandardMaterial({ color: 0x0b0e16, metalness: 0.85, roughness: 0.08 });
+    const glasses = new THREE.Group();
+    const lensGeo = new THREE.CylinderGeometry(0.042, 0.038, 0.012, 12);
+    lensGeo.rotateX(Math.PI / 2);
+    for (const sx of [-0.052, 0.052]) {
+      const lens = new THREE.Mesh(lensGeo, lensMat);
+      lens.scale.set(1.15, 0.82, 1.0);
+      lens.position.set(sx, 0, 0);
+      glasses.add(lens);
+      // Thin gold temple arm back toward ear
+      const temple = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.009, 0.14), frameMat);
+      temple.position.set(sx * 1.95, 0.008, -0.07);
+      glasses.add(temple);
+    }
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.009, 0.01), frameMat);
+    bridge.position.set(0, 0.008, 0.002);
+    glasses.add(bridge);
+    const browBar = new THREE.Mesh(new THREE.BoxGeometry(0.185, 0.008, 0.01), frameMat);
+    browBar.position.set(0, 0.032, 0.002);
+    glasses.add(browBar);
+    glasses.position.set(0, 0.135, 0.146);
+    this.headGroup.add(glasses);
 
     // Cigarette mesh helper (paper + filter + glowing ember)
     const cigPaperMat = new THREE.MeshStandardMaterial({ color: 0xf6f6f2, roughness: 0.8 });
@@ -498,15 +519,17 @@ export class PlayerCharacter {
         this.group.position.copy(this.pos);
         this.group.rotation.y = this.heading;
         if (this.sitState === 'lounger') {
-          this.bodyRoot.position.set(0, -0.58, -0.18);
-          this.bodyRoot.rotation.set(-0.72, 0, 0);
-          this.headGroup.rotation.set(0.42, Math.sin(this.animTime * 0.4) * 0.12, 0);
-          this.legL.rotation.set(-0.82, 0, 0);
-          this.legR.rotation.set(-0.82, 0, 0);
-          this.armL.rotation.set(-0.35, 0, 0.22);
-          this.armR.rotation.set(-0.35, 0, -0.22);
+          // Properly seated ON TOP of lounger cushion & reclined parallel to backrest (zero clipping!)
+          this.bodyRoot.position.set(0, -0.32, 0.44);
+          this.bodyRoot.rotation.set(-0.98, 0, 0);
+          this.headGroup.rotation.set(0.45, Math.sin(this.animTime * 0.4) * 0.12, 0);
+          this.legL.rotation.set(-0.59, 0, 0);
+          this.legR.rotation.set(-0.59, 0, 0);
+          this.armL.rotation.set(-0.18, 0, 0.24);
+          this.armR.rotation.set(-0.18, 0, -0.24);
         } else {
-          this.bodyRoot.position.set(0, -0.68, 0.05);
+          // Properly seated ON TOP of sofa cushion (zero clipping!)
+          this.bodyRoot.position.set(0, -0.54, 0.08);
           this.bodyRoot.rotation.set(-0.08, 0, 0);
           this.headGroup.rotation.set(0, Math.sin(this.animTime * 0.5) * 0.14, 0);
           this.legL.rotation.set(-1.45, 0, 0);
