@@ -793,7 +793,7 @@ export class PlayerCar {
   loadBlenderModel() {
     const loader = new GLTFLoader();
     loader.load(
-      './models/vice_supercar.glb?v=2',
+      './models/vice_supercar.glb?v=3',
       (gltf) => {
         const model = gltf.scene;
         const foundWheels = [];

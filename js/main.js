@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { buildWorld } from './world.js';
-import { PlayerCar } from './car.js?v=22';
+import { PlayerCar } from './car.js?v=23';
 import { createTrafficSystem } from './traffic.js';
 import { CarAudio } from './audio.js';
 import { GameHUD } from './hud.js';
