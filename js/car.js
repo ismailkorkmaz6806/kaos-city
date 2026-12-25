@@ -320,7 +320,7 @@ export class PlayerCar {
 
     const loader = new GLTFLoader();
     loader.load(
-      './models/challenger_interior.glb?v=21',
+      './models/challenger_interior.glb?v=24',
       (gltf) => {
         const interior = gltf.scene;
         interior.traverse((child) => {
