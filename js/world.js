@@ -280,34 +280,290 @@ function createBuildingTexture(baseColor, accentColor, isGlassTower = false) {
 }
 
 function createSkyDome(mode = 'sunset') {
+  const W = 1024;
+  const H = 512;
   const canvas = document.createElement('canvas');
-  canvas.width = 32;
-  canvas.height = 256;
+  canvas.width = W;
+  canvas.height = H;
   const ctx = canvas.getContext('2d');
-  const grad = ctx.createLinearGradient(0, 0, 0, 256);
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
 
   if (mode === 'sunset') {
-    grad.addColorStop(0.0, '#13072e');
-    grad.addColorStop(0.28, '#3f145c');
-    grad.addColorStop(0.52, '#a82a6b');
-    grad.addColorStop(0.72, '#ff5e7e');
-    grad.addColorStop(0.88, '#ffb36b');
-    grad.addColorStop(1.0, '#ffe29a');
+    // Deep Synthwave / Outrun starry indigo -> purple -> hot magenta -> golden horizon
+    grad.addColorStop(0.0, '#04020e');
+    grad.addColorStop(0.20, '#100626');
+    grad.addColorStop(0.36, '#2a0d4e');
+    grad.addColorStop(0.46, '#8b1b6d');
+    grad.addColorStop(0.515, '#ff3595');
+    grad.addColorStop(0.555, '#ff9852');
+    grad.addColorStop(0.62, '#240f36');
+    grad.addColorStop(1.0, '#080512');
   } else if (mode === 'night') {
-    grad.addColorStop(0.0, '#04030d');
-    grad.addColorStop(0.45, '#0c0824');
-    grad.addColorStop(0.8, '#1e103d');
-    grad.addColorStop(1.0, '#36144d');
+    grad.addColorStop(0.0, '#020209');
+    grad.addColorStop(0.30, '#08051a');
+    grad.addColorStop(0.48, '#1a0c38');
+    grad.addColorStop(0.54, '#3d135e');
+    grad.addColorStop(0.65, '#0b0718');
+    grad.addColorStop(1.0, '#04030a');
   } else {
-    // day
-    grad.addColorStop(0.0, '#0c63c9');
-    grad.addColorStop(0.45, '#3aa6ff');
-    grad.addColorStop(0.82, '#8ce0ff');
-    grad.addColorStop(1.0, '#dff7ff');
+    grad.addColorStop(0.0, '#0b5cc2');
+    grad.addColorStop(0.35, '#3aa6ff');
+    grad.addColorStop(0.52, '#9ce4ff');
+    grad.addColorStop(0.58, '#dff8ff');
+    grad.addColorStop(1.0, '#6b9ab8');
   }
 
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 32, 256);
+  ctx.fillRect(0, 0, W, H);
+
+  if (mode !== 'day') {
+    // Glowing synthwave nebula wisps (electric blue & vibrant magenta clouds!)
+    const nebulae = [
+      { x: 160, y: 155, r: 150, col: 'rgba(62, 48, 255, 0.28)' },
+      { x: 340, y: 190, r: 140, col: 'rgba(255, 42, 168, 0.24)' },
+      { x: 580, y: 165, r: 165, col: 'rgba(130, 44, 255, 0.26)' },
+      { x: 820, y: 185, r: 155, col: 'rgba(40, 120, 255, 0.28)' },
+      { x: 940, y: 215, r: 120, col: 'rgba(255, 58, 165, 0.24)' },
+    ];
+    for (const n of nebulae) {
+      const ng = ctx.createRadialGradient(n.x, n.y, 10, n.x, n.y, n.r);
+      ng.addColorStop(0, n.col);
+      ng.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = ng;
+      ctx.fillRect(n.x - n.r, n.y - n.r, n.r * 2, n.r * 2);
+    }
+
+    // Crisp starfield across upper sky hemisphere
+    let stSeed = 9001;
+    const srand = () => {
+      stSeed = (stSeed * 16807) % 2147483647;
+      return (stSeed - 1) / 2147483646;
+    };
+    const starColors = ['#ffffff', '#cceeff', '#ffd4f0', '#9ee8ff', '#fff0c8'];
+    for (let i = 0; i < 620; i++) {
+      const sx = srand() * W;
+      const sy = srand() * (H * 0.48);
+      const sr = srand() > 0.88 ? 1.8 : (srand() > 0.55 ? 1.2 : 0.8);
+      ctx.fillStyle = starColors[Math.floor(srand() * starColors.length)];
+      ctx.globalAlpha = 0.45 + srand() * 0.55;
+      ctx.beginPath();
+      ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1.0;
+
+    // Distant 360-degree synthwave mountain silhouette ridge right along the horizon!
+    const horizY = H * 0.525;
+    ctx.beginPath();
+    ctx.moveTo(0, horizY + 26);
+    for (let x = 0; x <= W; x += 12) {
+      const t = (x / W) * Math.PI * 2;
+      const ridge =
+        Math.abs(Math.sin(t * 5.0 + 0.4)) * 22 +
+        Math.abs(Math.sin(t * 13.0 + 1.7)) * 11 +
+        Math.abs(Math.cos(t * 23.0)) * 5;
+      ctx.lineTo(x, horizY - ridge + 6);
+    }
+    ctx.lineTo(W, horizY + 26);
+    ctx.closePath();
+    ctx.fillStyle = mode === 'sunset' ? '#140826' : '#080514';
+    ctx.fill();
+    ctx.strokeStyle = mode === 'sunset' ? 'rgba(255, 78, 178, 0.58)' : 'rgba(90, 210, 255, 0.45)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createSynthwaveSunTexture() {
+  const S = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const ctx = canvas.getContext('2d');
+  const cx = S / 2;
+  const cy = S / 2;
+  const r = S * 0.36;
+
+  // Soft outer sunset aura glow
+  const halo = ctx.createRadialGradient(cx, cy, r * 0.75, cx, cy, S * 0.5);
+  halo.addColorStop(0, 'rgba(255, 160, 70, 0.55)');
+  halo.addColorStop(0.5, 'rgba(255, 46, 154, 0.25)');
+  halo.addColorStop(1, 'rgba(255, 46, 154, 0)');
+  ctx.fillStyle = halo;
+  ctx.fillRect(0, 0, S, S);
+
+  // Main clipped sun circle with iconic Outrun vertical gradient
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.clip();
+
+  const sg = ctx.createLinearGradient(0, cy - r, 0, cy + r);
+  sg.addColorStop(0.0, '#fff7a8');
+  sg.addColorStop(0.28, '#ffcf54');
+  sg.addColorStop(0.54, '#ff6d4a');
+  sg.addColorStop(0.76, '#ff2a94');
+  sg.addColorStop(1.0, '#7c1cff');
+  ctx.fillStyle = sg;
+  ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+
+  // Classic Outrun horizontal scanline slices across lower half of the sun!
+  ctx.globalCompositeOperation = 'destination-out';
+  const stripes = [
+    { y: 0.08, h: 0.022 },
+    { y: 0.20, h: 0.030 },
+    { y: 0.33, h: 0.038 },
+    { y: 0.47, h: 0.048 },
+    { y: 0.62, h: 0.058 },
+    { y: 0.78, h: 0.072 },
+  ];
+  for (const st of stripes) {
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(cx - r - 2, cy + st.y * r, r * 2 + 4, st.h * r);
+  }
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createSandTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+
+  // Dry golden sand on West (x=0) -> darker wet shoreline sand on East (x=512)!
+  const grad = ctx.createLinearGradient(0, 0, 512, 0);
+  grad.addColorStop(0.0, '#dfc092');
+  grad.addColorStop(0.55, '#d8b482');
+  grad.addColorStop(0.80, '#b58d5e');
+  grad.addColorStop(0.92, '#7d5f40');
+  grad.addColorStop(1.0, '#5a4430');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Wind-rippled sand dunes & fine mineral sand grain
+  for (let y = 0; y < 512; y += 14) {
+    ctx.strokeStyle = 'rgba(255, 240, 210, 0.14)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (let x = 0; x < 420; x += 24) {
+      const wy = y + Math.sin(x * 0.035 + y * 0.08) * 4;
+      if (x === 0) ctx.moveTo(x, wy); else ctx.lineTo(x, wy);
+    }
+    ctx.stroke();
+  }
+  for (let i = 0; i < 8000; i++) {
+    const x = Math.random() * 512;
+    const y = Math.random() * 512;
+    ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,244,222,0.16)' : 'rgba(95,68,38,0.16)';
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1, 10);
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function createOceanTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+
+  // Rich tropical turquoise shallows -> deep Atlantic cobalt/indigo ocean
+  const grad = ctx.createLinearGradient(0, 0, 512, 0);
+  grad.addColorStop(0.0, '#1da4b8');
+  grad.addColorStop(0.18, '#0f7396');
+  grad.addColorStop(0.55, '#0b4570');
+  grad.addColorStop(1.0, '#092246');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Layered rolling ocean wave crests & sunset shimmer highlights
+  for (let i = 0; i < 240; i++) {
+    const x = Math.random() * 512;
+    const y = Math.random() * 512;
+    const len = 18 + Math.random() * 44;
+    const warm = Math.random() > 0.65;
+    ctx.fillStyle = warm ? 'rgba(255, 168, 210, 0.16)' : 'rgba(140, 235, 255, 0.18)';
+    ctx.fillRect(x, y, 3, len);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(4, 10);
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function createPalmTrunkTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#6e523a';
+  ctx.fillRect(0, 0, 128, 256);
+  for (let y = 0; y < 256; y += 16) {
+    ctx.fillStyle = '#4c3624';
+    ctx.fillRect(0, y, 128, 4);
+    ctx.fillStyle = '#86664b';
+    ctx.fillRect(0, y + 4, 128, 5);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+function createPalmFrondTexture() {
+  const W = 128;
+  const H = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, W, H);
+
+  // Central palm stem (rachis)
+  ctx.strokeStyle = '#3f6e28';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(W / 2, H);
+  ctx.lineTo(W / 2, 8);
+  ctx.stroke();
+
+  // Realistic serrated tropical palm leaflets radiating from central stem
+  for (let i = 0; i < 26; i++) {
+    const t = i / 25;
+    const y = H - 14 - t * (H - 26);
+    const span = Math.sin(t * Math.PI * 0.92 + 0.12) * (W * 0.46);
+    const droop = 10 + t * 8;
+    const gVal = Math.floor(96 + t * 48);
+    ctx.fillStyle = `rgb(30, ${gVal}, 36)`;
+
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(W / 2, y);
+      ctx.quadraticCurveTo(W / 2 + side * span * 0.55, y - 6, W / 2 + side * span, y - droop);
+      ctx.quadraticCurveTo(W / 2 + side * span * 0.55, y + 2, W / 2, y + 5);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -334,15 +590,17 @@ export function buildWorld(scene) {
   const skyDome = new THREE.Mesh(skyGeo, skyMat);
   scene.add(skyDome);
 
-  // Retro-modern Vice Sun over the ocean
-  const sunGeo = new THREE.CircleGeometry(72, 32);
+  // Iconic Outrun Striped Synthwave Sun over the ocean!
+  const sunGeo = new THREE.PlaneGeometry(290, 290);
   const sunMat = new THREE.MeshBasicMaterial({
-    color: 0xffb366,
+    map: createSynthwaveSunTexture(),
+    transparent: true,
+    depthWrite: false,
     fog: false,
   });
   const sunDisc = new THREE.Mesh(sunGeo, sunMat);
-  sunDisc.position.set(620, 130, -180);
-  sunDisc.lookAt(0, 20, 0);
+  sunDisc.position.set(620, 125, -180);
+  sunDisc.lookAt(0, 35, 0);
   scene.add(sunDisc);
 
   // Base city ground (sidewalk concrete)
@@ -357,30 +615,51 @@ export function buildWorld(scene) {
   cityGround.receiveShadow = true;
   scene.add(cityGround);
 
-  // Sandy Beach (East side)
-  const beachGeo = new THREE.PlaneGeometry(110, 820);
+  // Wooden Beach Boardwalk between Ocean Drive & Sandy Beach
+  const boardwalkMat = new THREE.MeshStandardMaterial({ color: 0x7b5c42, roughness: 0.88 });
+  const boardwalk = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.22, 620), boardwalkMat);
+  boardwalk.position.set(beachStartX - 3.5, 0.08, 0);
+  boardwalk.receiveShadow = true;
+  scene.add(boardwalk);
+
+  // Realistic Textured Sandy Beach with Wet Shoreline Edge
+  const beachGeo = new THREE.PlaneGeometry(92, 820);
   const beachMat = new THREE.MeshStandardMaterial({
-    color: 0xe6c896,
-    roughness: 0.95,
+    map: createSandTexture(),
+    roughness: 0.92,
   });
   const beach = new THREE.Mesh(beachGeo, beachMat);
   beach.rotation.x = -Math.PI / 2;
-  beach.position.set(beachStartX + 35, -0.02, 0);
+  beach.position.set(beachStartX + 36, -0.02, 0);
   beach.receiveShadow = true;
   scene.add(beach);
 
-  // Ocean water
-  const oceanGeo = new THREE.PlaneGeometry(700, 1200, 32, 32);
+  // Animated White Shoreline Surf Foam Strip
+  const foamGeo = new THREE.PlaneGeometry(6.5, 820);
+  const foamMat = new THREE.MeshBasicMaterial({
+    color: 0xe6f9ff,
+    transparent: true,
+    opacity: 0.55,
+    depthWrite: false,
+  });
+  const shoreFoam = new THREE.Mesh(foamGeo, foamMat);
+  shoreFoam.rotation.x = -Math.PI / 2;
+  shoreFoam.position.set(oceanStartX + 1.5, 0.03, 0);
+  scene.add(shoreFoam);
+
+  // Realistic Animated Tropical Ocean Water
+  const oceanTex = createOceanTexture();
+  const oceanGeo = new THREE.PlaneGeometry(720, 1200, 16, 16);
   const oceanMat = new THREE.MeshStandardMaterial({
-    color: 0x0b7b9e,
-    roughness: 0.22,
-    metalness: 0.35,
-    emissive: 0x04283b,
-    emissiveIntensity: 0.5,
+    map: oceanTex,
+    roughness: 0.18,
+    metalness: 0.42,
+    emissive: 0x062540,
+    emissiveIntensity: 0.45,
   });
   const ocean = new THREE.Mesh(oceanGeo, oceanMat);
   ocean.rotation.x = -Math.PI / 2;
-  ocean.position.set(oceanStartX + 350, -0.35, 0);
+  ocean.position.set(oceanStartX + 356, -0.22, 0);
   scene.add(ocean);
 
   // Road network
@@ -753,7 +1032,7 @@ export function buildWorld(scene) {
       dirLight.intensity = 1.9;
       dirLight.position.set(240, 95, -120);
       sunDisc.visible = true;
-      sunMat.color.setHex(0xffaa5e);
+      sunMat.color.setHex(0xffffff);
       neonMaterials.forEach((m) => (m.emissiveIntensity = 2.1));
     } else if (mode === 'night') {
       scene.fog = new THREE.FogExp2(0x0b071c, 0.003);
@@ -786,8 +1065,12 @@ export function buildWorld(scene) {
     dirLight.target.position.set(carPos.x, 0, carPos.z);
     dirLight.position.set(carPos.x + 140, 120, carPos.z - 90);
 
-    // Subtle ocean shimmer
-    ocean.position.y = -0.35 + Math.sin(time * 1.4) * 0.14;
+    // Live rolling ocean waves & shoreline surf foam pulse
+    ocean.position.y = -0.22 + Math.sin(time * 1.35) * 0.09;
+    oceanTex.offset.x = Math.sin(time * 0.22) * 0.08;
+    oceanTex.offset.y = (time * 0.035) % 1;
+    shoreFoam.position.x = oceanStartX + 1.4 + Math.sin(time * 1.35) * 1.9;
+    foamMat.opacity = 0.36 + (Math.sin(time * 1.35) * 0.5 + 0.5) * 0.32;
 
     // Gentle tropical breeze on palm fronds
     const sway = Math.sin(time * 1.6) * 0.035;
@@ -816,43 +1099,80 @@ export function buildWorld(scene) {
   };
 }
 
-function createPalmTree(x, z) {
-  const group = new THREE.Group();
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x7a573b, roughness: 0.9 });
+// Shared realistic palm tree assets (created once, reused across all palms for locked 60 FPS!)
+let sharedPalmAssets = null;
+function getPalmAssets() {
+  if (sharedPalmAssets) return sharedPalmAssets;
+  const trunkMat = new THREE.MeshStandardMaterial({
+    map: createPalmTrunkTexture(),
+    roughness: 0.92,
+  });
   const leafMat = new THREE.MeshStandardMaterial({
-    color: 0x248f48,
-    roughness: 0.7,
+    map: createPalmFrondTexture(),
+    alphaTest: 0.35,
+    roughness: 0.68,
     side: THREE.DoubleSide,
   });
+  const coconutMat = new THREE.MeshStandardMaterial({ color: 0x4b331d, roughness: 0.85 });
 
-  // Slightly curved segmented trunk
-  const segments = 5;
+  // Custom arched drooping palm frond geometry (6 segments curving gracefully outward & down)
+  const frondGeo = new THREE.PlaneGeometry(1.75, 5.2, 1, 6);
+  const pos = frondGeo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const py = pos.getY(i) + 2.6; // 0 at stem base -> 5.2 at tip
+    const t = py / 5.2;
+    const archZ = -t * t * 1.75;  // natural graceful downward droop
+    const liftY = py * 0.88;
+    pos.setY(i, liftY);
+    pos.setZ(i, archZ);
+  }
+  frondGeo.computeVertexNormals();
+
+  sharedPalmAssets = {
+    trunkMat,
+    leafMat,
+    coconutMat,
+    frondGeo,
+    cocoGeo: new THREE.SphereGeometry(0.22, 6, 6),
+  };
+  return sharedPalmAssets;
+}
+
+function createPalmTree(x, z) {
+  const { trunkMat, leafMat, coconutMat, frondGeo, cocoGeo } = getPalmAssets();
+  const group = new THREE.Group();
+
+  // Gracefully curved ringed trunk (6 tapered segments)
+  const segments = 6;
   let curY = 0;
   let curX = 0;
   for (let i = 0; i < segments; i++) {
-    const segH = 2.4;
-    const rTop = 0.36 - i * 0.04;
-    const rBot = 0.44 - i * 0.04;
-    const seg = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, segH, 6), trunkMat);
+    const segH = 2.05;
+    const rTop = 0.34 - i * 0.036;
+    const rBot = 0.41 - i * 0.036;
+    const seg = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, segH, 7), trunkMat);
     seg.position.set(curX, curY + segH / 2, 0);
-    seg.rotation.z = -0.05 * i;
-    seg.castShadow = true;
+    seg.rotation.z = -0.048 * i;
     group.add(seg);
     curY += segH - 0.1;
-    curX += 0.12 * i;
+    curX += 0.105 * i;
   }
 
-  // Fronds
-  const frondGeo = new THREE.ConeGeometry(0.95, 4.6, 4);
-  frondGeo.scale(1, 1, 0.18);
-  frondGeo.translate(0, 2.2, 0);
+  // Cluster of coconuts tucked under the fronds
+  for (let c = 0; c < 3; c++) {
+    const ca = (c / 3) * Math.PI * 2;
+    const coco = new THREE.Mesh(cocoGeo, coconutMat);
+    coco.position.set(curX + Math.cos(ca) * 0.24, curY - 0.18, Math.sin(ca) * 0.24);
+    group.add(coco);
+  }
 
-  for (let i = 0; i < 7; i++) {
-    const angle = (i / 7) * Math.PI * 2;
+  // 11 lush arched serrated palm fronds in 2 natural tiers
+  for (let i = 0; i < 11; i++) {
+    const angle = (i / 11) * Math.PI * 2 + (i % 2) * 0.15;
     const frond = new THREE.Mesh(frondGeo, leafMat);
     frond.position.set(curX, curY, 0);
     frond.rotation.y = angle;
-    frond.rotation.x = 1.05 + (i % 2) * 0.2;
+    frond.rotation.x = i < 5 ? 0.65 : 1.05; // upper crown tier + lower drooping tier
     group.add(frond);
   }
 
