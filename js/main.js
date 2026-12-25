@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { buildWorld } from './world.js?v=30';
+import { buildWorld } from './world.js?v=32';
 import { PlayerCar } from './car.js?v=26';
-import { createTrafficSystem } from './traffic.js?v=28';
-import { PlayerCharacter } from './player.js?v=31';
-import { CarAudio } from './audio.js';
+import { createTrafficSystem } from './traffic.js?v=32';
+import { PlayerCharacter } from './player.js?v=32';
+import { CarAudio } from './audio.js?v=32';
 import { GameHUD } from './hud.js?v=29';
 import { FallbackCanvasRenderer } from './fallback2d.js';
 
@@ -133,11 +133,12 @@ updateEnvironmentReflections('sunset');
 const world = buildWorld(scene);
 const car = new PlayerCar(scene);
 const player = new PlayerCharacter(scene);
-const traffic = createTrafficSystem(scene, world.roadCoords, 16);
+const traffic = createTrafficSystem(scene, world.roadCoords, 20);
 const audio = new CarAudio();
 const hud = new GameHUD();
 const interactPrompt = document.getElementById('interact-prompt');
 const actionToast = document.getElementById('action-toast');
+const crosshairEl = document.getElementById('crosshair');
 let actionToastTimer = 0;
 let isOnFoot = false;
 let footCamYaw = car.heading;
@@ -233,6 +234,23 @@ function handleSmokeCigarette() {
     showActionToast(`💨 Derin bir nefes çektin... (Kalan: ${res.puffsLeft} nefes • [K])`, 2.0);
   } else if (res.status === 'last_puff') {
     showActionToast('🚬 Son nefesi çektin, sigara bitti! (Yenisi için [K])', 2.4);
+  }
+}
+
+// [G] Equip/Holster Pistol on foot; [Left Click] or [J] to Fire!
+function handleToggleGun() {
+  if (!gameStarted || !isOnFoot) return;
+  const equipped = player.toggleGun();
+  if (crosshairEl) crosshairEl.classList.toggle('hidden', !equipped);
+  showActionToast(equipped ? '🔫 Silahı çektin! (Ateş: Sol Tık veya [J] • Kılıf: [G])' : 'Silahı kılıfa koydun.', 2.4);
+}
+
+function handleShoot() {
+  if (!gameStarted || !isOnFoot || !player.hasGun) return;
+  const fired = player.fireGun(footCamYaw + mouseLookYaw, mouseLookPitch, world, traffic.cars);
+  if (fired) {
+    try { audio.init(); } catch {}
+    audio.playGunshot();
   }
 }
 
@@ -335,6 +353,7 @@ function toggleOnFoot() {
       mouseLookYaw = 0;
       mouseLookPitch = 0;
       if (interactPrompt) interactPrompt.classList.add('hidden');
+      if (crosshairEl) crosshairEl.classList.add('hidden');
     }
   }
 }
@@ -481,7 +500,14 @@ window.addEventListener('keydown', (e) => {
       cycleTimeOfDay();
       break;
     case 'KeyG':
-      cycleCarColor();
+      if (isOnFoot) {
+        handleToggleGun();
+      } else {
+        cycleCarColor();
+      }
+      break;
+    case 'KeyJ':
+      if (isOnFoot) handleShoot();
       break;
     case 'KeyR':
       resetCar();
@@ -539,15 +565,27 @@ window.addEventListener('keyup', (e) => {
   }
 });
 
-// Mouse drag to orbit camera 360° (horizontal & vertical) + scroll wheel zoom
+// Mouse drag to orbit camera 360° (horizontal & vertical) + quick left-click to shoot when holding gun!
 const activeCanvas = useWebGL ? renderer.domElement : fallbackRenderer.canvas;
+let mouseDownX = 0;
+let mouseDownY = 0;
 activeCanvas.addEventListener('mousedown', (e) => {
   if (!gameStarted) return;
-  isDraggingMouse = true;
-  lastMouseX = e.clientX;
-  lastMouseY = e.clientY;
+  if (e.button === 0) {
+    isDraggingMouse = true;
+    lastMouseX = e.clientX;
+    lastMouseY = e.clientY;
+    mouseDownX = e.clientX;
+    mouseDownY = e.clientY;
+  }
 });
-window.addEventListener('mouseup', () => {
+window.addEventListener('mouseup', (e) => {
+  if (isDraggingMouse && e.button === 0) {
+    const moved = Math.hypot(e.clientX - mouseDownX, e.clientY - mouseDownY);
+    if (moved < 6 && isOnFoot && player.hasGun) {
+      handleShoot();
+    }
+  }
   isDraggingMouse = false;
 });
 window.addEventListener('mousemove', (e) => {
@@ -771,7 +809,8 @@ function animate() {
   if (gameStarted) {
     if (isOnFoot) {
       const camYaw = footCamYaw + mouseLookYaw;
-      player.update(dt, input, world, camYaw);
+      player.update(dt, input, world, camYaw, traffic.cars);
+      if (crosshairEl) crosshairEl.classList.toggle('hidden', !player.hasGun || player.isSwimming);
       car.vel.multiplyScalar(Math.exp(-5 * dt));
       car.rpm = Math.max(0.08, car.rpm * Math.exp(-4 * dt));
       car.speedKmh = 0;

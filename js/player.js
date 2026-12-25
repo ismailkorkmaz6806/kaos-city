@@ -39,6 +39,15 @@ export class PlayerCharacter {
     this.smokeGeo = new THREE.SphereGeometry(0.055, 6, 6);
     this.smokePuffs = [];
 
+    // 3D Pistol & Bullet Tracers
+    this.hasGun = false;
+    this.gunRecoil = 0;
+    this.muzzleFlashTimer = 0;
+    this.fireCooldown = 0;
+    this.bulletGeo = new THREE.BoxGeometry(0.045, 0.045, 0.85);
+    this.bulletMat = new THREE.MeshBasicMaterial({ color: 0xffe066 });
+    this.bullets = [];
+
     this.group = this.buildCharacter();
     this.group.visible = false;
     scene.add(this.group);
@@ -196,6 +205,30 @@ export class PlayerCharacter {
     this.handCig.visible = false;
     this.armR.add(this.handCig);
 
+    // 3D Pistol (Grip + Metallic Slide + Barrel + Glowing Muzzle Flash!)
+    this.handGun = new THREE.Group();
+    const gunGripMat = new THREE.MeshStandardMaterial({ color: 0x1b1d24, roughness: 0.78 });
+    const gunSlideMat = new THREE.MeshStandardMaterial({ color: 0x2f3542, metalness: 0.82, roughness: 0.25 });
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.14, 0.075), gunGripMat);
+    grip.position.set(0, -0.04, 0);
+    grip.rotation.x = 0.22;
+    this.handGun.add(grip);
+    const slide = new THREE.Mesh(new THREE.BoxGeometry(0.054, 0.068, 0.28), gunSlideMat);
+    slide.position.set(0, 0.045, 0.10);
+    this.handGun.add(slide);
+    this.muzzleFlash = new THREE.Mesh(
+      new THREE.SphereGeometry(0.11, 6, 6),
+      new THREE.MeshBasicMaterial({ color: 0xffd24d, transparent: true, opacity: 0.92 })
+    );
+    this.muzzleFlash.position.set(0, 0.045, 0.29);
+    this.muzzleFlash.visible = false;
+    this.handGun.add(this.muzzleFlash);
+    // Orient gun along arm direction (when arm raises -PI/2 forward, gun barrel points straight forward!)
+    this.handGun.position.set(0, -0.53, 0.02);
+    this.handGun.rotation.x = Math.PI / 2;
+    this.handGun.visible = false;
+    this.armR.add(this.handGun);
+
     this.bodyRoot.add(this.armR);
 
     // Articulated Legs
@@ -244,9 +277,132 @@ export class PlayerCharacter {
     this.sitState = null;
     this.sitTarget = null;
     this.actionAnim = null;
+    this.hasGun = false;
+    if (this.handGun) this.handGun.visible = false;
     this.extinguishCigarette();
     this.group.visible = false;
     this.ripple.visible = false;
+  }
+
+  toggleGun() {
+    if (this.isSwimming) return false;
+    this.hasGun = !this.hasGun;
+    if (this.hasGun) {
+      this.actionAnim = null;
+      this.actionTimer = 0;
+      this.handFruit.visible = false;
+      this.handCocktail.visible = false;
+      this.handCig.visible = false;
+      this.cigPhase = null;
+    }
+    if (this.handGun) this.handGun.visible = this.hasGun;
+    return this.hasGun;
+  }
+
+  fireGun(aimYaw, aimPitch = 0, world, trafficCars = []) {
+    if (!this.active || !this.hasGun || this.isSwimming || this.fireCooldown > 0) return false;
+    if (this.sitState) this.standUp();
+
+    this.heading = aimYaw;
+    this.group.rotation.y = aimYaw;
+    this.fireCooldown = 0.22;
+    this.gunRecoil = 1.0;
+    this.muzzleFlashTimer = 0.065;
+    if (this.muzzleFlash) this.muzzleFlash.visible = true;
+
+    this.group.updateMatrixWorld(true);
+    const muzzlePos = new THREE.Vector3();
+    this.muzzleFlash.getWorldPosition(muzzlePos);
+
+    const cosP = Math.cos(aimPitch);
+    const dir = new THREE.Vector3(
+      Math.sin(aimYaw) * cosP,
+      -Math.sin(aimPitch) * 0.55,
+      Math.cos(aimYaw) * cosP
+    ).normalize();
+
+    const tracer = new THREE.Mesh(this.bulletGeo, this.bulletMat);
+    tracer.position.copy(muzzlePos);
+    tracer.lookAt(muzzlePos.clone().add(dir));
+    this.scene.add(tracer);
+
+    this.bullets.push({
+      mesh: tracer,
+      vel: dir.multiplyScalar(135),
+      life: 0,
+      maxLife: 0.75,
+    });
+
+    // Small gunsmoke puff at muzzle
+    const smMat = new THREE.MeshBasicMaterial({ color: 0xd8dee6, transparent: true, opacity: 0.45, depthWrite: false });
+    const sm = new THREE.Mesh(this.smokeGeo, smMat);
+    sm.position.copy(muzzlePos);
+    sm.scale.setScalar(0.6);
+    this.scene.add(sm);
+    this.smokePuffs.push({
+      mesh: sm, mat: smMat,
+      vx: dir.x * 0.02, vy: 0.5, vz: dir.z * 0.02,
+      life: 0, maxLife: 0.55, scale: 0.6,
+    });
+
+    return true;
+  }
+
+  updateBullets(dt, world, trafficCars = []) {
+    if (this.fireCooldown > 0) this.fireCooldown = Math.max(0, this.fireCooldown - dt);
+    if (this.gunRecoil > 0) this.gunRecoil = Math.max(0, this.gunRecoil - dt * 6.5);
+    if (this.muzzleFlashTimer > 0) {
+      this.muzzleFlashTimer -= dt;
+      if (this.muzzleFlashTimer <= 0 && this.muzzleFlash) {
+        this.muzzleFlash.visible = false;
+      }
+    }
+
+    for (let i = this.bullets.length - 1; i >= 0; i--) {
+      const b = this.bullets[i];
+      b.life += dt;
+      b.mesh.position.addScaledVector(b.vel, dt);
+      const p = b.mesh.position;
+
+      let hit = b.life >= b.maxLife || p.y <= 0.05;
+      if (!hit && world && world.colliders) {
+        for (const c of world.colliders) {
+          if (p.x >= c.minX && p.x <= c.maxX && p.z >= c.minZ && p.z <= c.maxZ && p.y < 28) {
+            hit = true;
+            break;
+          }
+        }
+      }
+      if (!hit && trafficCars) {
+        for (const tc of trafficCars) {
+          if (Math.hypot(p.x - tc.pos.x, p.z - tc.pos.z) < 2.2 && p.y < 2.4) {
+            tc.onHit(b.vel.x * 0.04, b.vel.z * 0.04);
+            hit = true;
+            break;
+          }
+        }
+      }
+
+      if (hit) {
+        // Spark/dust impact burst!
+        for (let s = 0; s < 3; s++) {
+          const spMat = new THREE.MeshBasicMaterial({ color: 0xffcc55, transparent: true, opacity: 0.85, depthWrite: false });
+          const sp = new THREE.Mesh(this.smokeGeo, spMat);
+          sp.position.copy(p);
+          sp.scale.setScalar(0.5);
+          this.scene.add(sp);
+          this.smokePuffs.push({
+            mesh: sp, mat: spMat,
+            vx: (Math.random() - 0.5) * 4.0,
+            vy: 1.5 + Math.random() * 2.5,
+            vz: (Math.random() - 0.5) * 4.0,
+            life: 0, maxLife: 0.32, scale: 0.45,
+          });
+        }
+        this.scene.remove(b.mesh);
+        this.bullets.splice(i, 1);
+      }
+    }
   }
 
   extinguishCigarette() {
@@ -499,10 +655,17 @@ export class PlayerCharacter {
         this.spawnSmoke(1, false);
       }
     }
+
+    // 4. Aiming Pistol Pose & Recoil Kick!
+    if (this.hasGun && !this.isSwimming) {
+      this.armR.rotation.x = -1.52 - this.gunRecoil * 0.38;
+      this.armR.rotation.z = 0.08;
+    }
   }
 
-  update(dt, input, world, camYaw) {
+  update(dt, input, world, camYaw, trafficCars = []) {
     this.updateSmokeParticles(dt);
+    this.updateBullets(dt, world, trafficCars);
     if (!this.active) return;
 
     const moveFwd = (input.forward ? 1 : 0) - (input.backward ? 1 : 0);

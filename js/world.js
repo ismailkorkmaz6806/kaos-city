@@ -835,6 +835,71 @@ export function buildWorld(scene) {
     swimNPCs.push(swimmer);
   }
 
+  // === BUS STOPS WITH WAITING PASSENGERS ===
+  const busStopSpecs = [
+    { x: 281.5, z: 122, rotY: -Math.PI / 2 },  // Ocean Drive near spawn!
+    { x: 281.5, z: 22,  rotY: -Math.PI / 2 },  // Ocean Drive Mid
+    { x: 281.5, z: -82, rotY: -Math.PI / 2 },  // Ocean Drive North
+    { x: 191.5, z: 118, rotY: -Math.PI / 2 },  // Midtown East
+    { x: 101.5, z: 32,  rotY: -Math.PI / 2 },  // Central East
+    { x: 11.5,  z: 42,  rotY: -Math.PI / 2 },  // Palm Plaza
+    { x: 11.5,  z: -58, rotY: -Math.PI / 2 },  // Central North
+    { x: -78.5, z: 28,  rotY: -Math.PI / 2 },  // Downtown
+  ];
+  for (const bs of busStopSpecs) {
+    scene.add(createBusStop(bs.x, bs.z, bs.rotY, rand));
+  }
+
+  // === WORKING TRAFFIC LIGHTS AT MAJOR INTERSECTIONS ===
+  const trafficLights = [];
+  const tlIntersections = [
+    [270, 90], [270, 0], [270, -90],
+    [180, 90], [180, 0], [180, -90],
+    [90, 90],  [90, 0],  [90, -90],
+    [0, 90],   [0, 0],   [0, -90],
+  ];
+  for (let i = 0; i < tlIntersections.length; i++) {
+    const [ix, iz] = tlIntersections[i];
+    const tl = createTrafficLight(ix + 11.5, iz + 11.5, Math.PI, (i % 2) * 8.0);
+    scene.add(tl.group);
+    trafficLights.push(tl);
+  }
+
+  // === MARKED PARKING LOTS (WITH 'P' SIGN & PARKED CARS + FREE SPOTS) ===
+  scene.add(createParkingLot(290, 178, 12, 34, rand));  // Ocean Drive Beachfront Parking!
+  scene.add(createParkingLot(290, -145, 12, 34, rand)); // North Beach Parking!
+  scene.add(createParkingLot(45, 22, 26, 12, rand));    // Palm Plaza Parking!
+
+  // === LIVING ANIMALS: BIRDS, DOGS & CATS ===
+  const birds = [];
+  for (let i = 0; i < 14; i++) {
+    const cx = 180 + rand() * 190;
+    const cz = -180 + rand() * 360;
+    const b = createBird(cx, 13 + rand() * 16, cz, 14 + rand() * 24, rand() * Math.PI * 2);
+    scene.add(b.group);
+    birds.push(b);
+  }
+
+  const groundAnimals = [];
+  // 7 Dogs walking along boardwalk, beach & park!
+  const dogSpots = [
+    [287, 132], [288, 72], [312, 115], [318, -35], [42, 48], [287, -20], [255, 148],
+  ];
+  for (let i = 0; i < dogSpots.length; i++) {
+    const dog = createDog(dogSpots[i][0], dogSpots[i][1], i, rand);
+    scene.add(dog.group);
+    groundAnimals.push(dog);
+  }
+  // 7 Cats roaming near villas, sidewalks & park!
+  const catSpots = [
+    [258, 128], [258, 38], [284, 154], [52, 54], [256, -52], [195, 110], [285, 88],
+  ];
+  for (let i = 0; i < catSpots.length; i++) {
+    const cat = createCat(catSpots[i][0], catSpots[i][1], i, rand);
+    scene.add(cat.group);
+    groundAnimals.push(cat);
+  }
+
   // Street lamps along major boulevards
   const lampPoleMat = new THREE.MeshStandardMaterial({ color: 0x2a2d3a, metalness: 0.6, roughness: 0.4 });
   const lampBulbMat = new THREE.MeshStandardMaterial({
@@ -1006,6 +1071,48 @@ export function buildWorld(scene) {
       s.group.position.z = s.baseZ + Math.sin(time * 0.35 + s.phase) * 2.4;
       s.armL.rotation.x = -1.2 + Math.sin(t * 1.4) * 0.65;
       s.armR.rotation.x = -1.2 - Math.sin(t * 1.4) * 0.65;
+    }
+
+    // Animate Traffic Lights (Green 7s -> Yellow 2s -> Red 7s)
+    for (const tl of trafficLights) {
+      const cycle = (time + tl.phaseOffset) % 16.0;
+      const isGreen = cycle < 7.0;
+      const isYellow = cycle >= 7.0 && cycle < 9.0;
+      const isRed = cycle >= 9.0;
+      tl.greenMat.emissiveIntensity = isGreen ? 3.2 : 0.12;
+      tl.yellowMat.emissiveIntensity = isYellow ? 3.2 : 0.12;
+      tl.redMat.emissiveIntensity = isRed ? 3.2 : 0.12;
+    }
+
+    // Animate Flying Birds (gliding circles + flapping wings!)
+    for (const b of birds) {
+      const ang = time * b.speed + b.phase;
+      const nx = b.cx + Math.cos(ang) * b.radius;
+      const nz = b.cz + Math.sin(ang) * b.radius;
+      b.group.position.set(nx, b.baseY + Math.sin(time * 1.4 + b.phase) * 1.4, nz);
+      b.group.rotation.y = -ang;
+      const flap = Math.sin(time * 8.5 + b.phase) * 0.62;
+      b.wingL.rotation.z = flap;
+      b.wingR.rotation.z = -flap;
+    }
+
+    // Animate Walking Dogs & Cats (patrol loop + leg stride + tail wag!)
+    for (const a of groundAnimals) {
+      const ang = time * a.speed + a.phase;
+      const nx = a.cx + Math.sin(ang) * a.patrolLen;
+      const nz = a.cz + Math.cos(ang * 0.5) * a.patrolWid;
+      const dx = nx - a.group.position.x;
+      const dz = nz - a.group.position.z;
+      a.group.position.set(nx, a.baseY, nz);
+      if (Math.abs(dx) + Math.abs(dz) > 0.0005) {
+        a.group.rotation.y = Math.atan2(dx, dz);
+      }
+      const stride = Math.sin(time * a.legFreq + a.phase) * 0.48;
+      a.legFL.rotation.x = stride;
+      a.legBR.rotation.x = stride;
+      a.legFR.rotation.x = -stride;
+      a.legBL.rotation.x = -stride;
+      a.tail.rotation.z = Math.sin(time * a.tailFreq + a.phase) * 0.45;
     }
 
     // Respawn eaten fruit platters & drunk cocktails after 12 seconds
@@ -1729,4 +1836,347 @@ function createEnterableHouse(bx, bz, w, d, doorSide, rand, colliders, interacta
 
   group.position.set(bx, baseY, bz);
   return group;
+}
+
+// === BUS STOP WITH WAITING PASSENGERS ===
+function createBusStop(x, z, rotY, rand) {
+  const A = getBeachAssets();
+  const group = new THREE.Group();
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x2a3140, metalness: 0.7, roughness: 0.35 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x8ad8ff, transparent: true, opacity: 0.32, roughness: 0.1 });
+  const signMat = new THREE.MeshStandardMaterial({ color: 0x0096e6, emissive: 0x0066aa, emissiveIntensity: 0.8 });
+
+  // Shelter posts & roof
+  for (const px of [-2.1, 2.1]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.75, 6), frameMat);
+    post.position.set(px, 1.38, -0.55);
+    group.add(post);
+  }
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.12, 1.75), frameMat);
+  roof.position.set(0, 2.78, 0.05);
+  group.add(roof);
+
+  // Back glass panel + Bench
+  const backGlass = new THREE.Mesh(new THREE.BoxGeometry(4.1, 2.2, 0.06), glassMat);
+  backGlass.position.set(0, 1.35, -0.55);
+  group.add(backGlass);
+
+  const bench = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.1, 0.52), A.woodMat);
+  bench.position.set(0, 0.52, -0.2);
+  group.add(bench);
+
+  // BUS STOP Sign Pole
+  const sPole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 3.3, 6), frameMat);
+  sPole.position.set(2.65, 1.65, 0.45);
+  group.add(sPole);
+  const sBoard = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.72, 0.08), signMat);
+  sBoard.position.set(2.65, 3.05, 0.45);
+  group.add(sBoard);
+
+  // Waiting Passengers (1 sitting on bench + 1-2 standing!)
+  const addPassenger = (px, py, pz, sitting) => {
+    const npc = new THREE.Group();
+    const skin = A.skinTones[Math.floor(rand() * A.skinTones.length)];
+    const shirt = A.swimColors[Math.floor(rand() * A.swimColors.length)];
+    const pants = new THREE.MeshStandardMaterial({ color: 0x262c3a, roughness: 0.85 });
+
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.54, 0.22), shirt);
+    torso.position.y = sitting ? 0.92 : 1.16;
+    npc.add(torso);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.145, 8, 8), skin);
+    head.position.y = sitting ? 1.34 : 1.58;
+    npc.add(head);
+
+    for (const lx of [-0.11, 0.11]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.055, 0.68, 6), pants);
+      if (sitting) {
+        leg.rotation.x = Math.PI / 2;
+        leg.position.set(lx, 0.62, 0.25);
+      } else {
+        leg.position.set(lx, 0.45, 0);
+      }
+      npc.add(leg);
+    }
+    npc.position.set(px, py, pz);
+    group.add(npc);
+  };
+
+  addPassenger(-0.65, 0, -0.15, true);
+  addPassenger(1.15, 0, 0.25, false);
+  if (rand() > 0.35) addPassenger(-1.75, 0, 0.35, false);
+
+  group.position.set(x, 0.22, z);
+  group.rotation.y = rotY;
+  return group;
+}
+
+// === WORKING TRAFFIC LIGHT ===
+function createTrafficLight(x, z, rotY, phaseOffset) {
+  const group = new THREE.Group();
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0x262b35, metalness: 0.7, roughness: 0.35 });
+  const boxMat = new THREE.MeshStandardMaterial({ color: 0x16181f, roughness: 0.5 });
+
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.20, 6.8, 7), poleMat);
+  pole.position.y = 3.4;
+  group.add(pole);
+
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.18, 0.18), poleMat);
+  arm.position.set(-2.0, 6.45, 0);
+  group.add(arm);
+
+  const housing = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.55, 0.48), boxMat);
+  housing.position.set(-3.4, 5.95, 0);
+  group.add(housing);
+
+  const redMat = new THREE.MeshStandardMaterial({ color: 0xff2a2a, emissive: 0xff1e1e, emissiveIntensity: 0.15 });
+  const yellowMat = new THREE.MeshStandardMaterial({ color: 0xffc400, emissive: 0xffb300, emissiveIntensity: 0.15 });
+  const greenMat = new THREE.MeshStandardMaterial({ color: 0x1ee66b, emissive: 0x00ff66, emissiveIntensity: 3.0 });
+
+  const lampGeo = new THREE.SphereGeometry(0.16, 8, 8);
+  const addLamp = (mat, dy) => {
+    const m1 = new THREE.Mesh(lampGeo, mat);
+    m1.position.set(-3.4, 5.95 + dy, 0.24);
+    group.add(m1);
+    const m2 = new THREE.Mesh(lampGeo, mat);
+    m2.position.set(-3.4, 5.95 + dy, -0.24);
+    group.add(m2);
+  };
+  addLamp(redMat, 0.45);
+  addLamp(yellowMat, 0.0);
+  addLamp(greenMat, -0.45);
+
+  group.position.set(x, 0, z);
+  group.rotation.y = rotY;
+  return { group, redMat, yellowMat, greenMat, phaseOffset };
+}
+
+// === MARKED PARKING LOT WITH 'P' SIGN & PARKED CARS ===
+function createParkingLot(x, z, w, d, rand) {
+  const group = new THREE.Group();
+  const lotMat = new THREE.MeshStandardMaterial({ color: 0x2b2e38, roughness: 0.88 });
+  const lineMat = new THREE.MeshBasicMaterial({ color: 0xf2f4f8 });
+  const pSignMat = new THREE.MeshStandardMaterial({ color: 0x0b6ef6, emissive: 0x084db5, emissiveIntensity: 0.65 });
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0x444b5a, metalness: 0.7, roughness: 0.35 });
+
+  const pad = new THREE.Mesh(new THREE.BoxGeometry(w, 0.08, d), lotMat);
+  pad.position.y = 0.04;
+  pad.receiveShadow = true;
+  group.add(pad);
+
+  // Parking bay white stripes
+  const horizontal = w > d;
+  const bayCount = 5;
+  const span = horizontal ? w : d;
+  const step = span / bayCount;
+  for (let i = 0; i <= bayCount; i++) {
+    const off = -span / 2 + i * step;
+    const stripe = new THREE.Mesh(
+      new THREE.BoxGeometry(horizontal ? 0.16 : w * 0.75, 0.02, horizontal ? d * 0.75 : 0.16),
+      lineMat
+    );
+    stripe.position.set(horizontal ? off : 0, 0.09, horizontal ? 0 : off);
+    group.add(stripe);
+  }
+
+  // Blue 'P' Parking Sign Pole
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 3.4, 6), poleMat);
+  pole.position.set(-w / 2 + 0.6, 1.7, -d / 2 + 0.6);
+  group.add(pole);
+  const board = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.85, 0.1), pSignMat);
+  board.position.set(-w / 2 + 0.6, 3.25, -d / 2 + 0.6);
+  group.add(board);
+
+  // Park 2 colorful cars in some bays, leaving free bays for the player!
+  const parkColors = [0x3ec1d3, 0xff6b6b, 0xf4c430, 0xeef2f7, 0x9b5de5];
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x162033, metalness: 0.7, roughness: 0.15 });
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x15161b, roughness: 0.9 });
+  for (const bayIdx of [0, 3]) {
+    const off = -span / 2 + (bayIdx + 0.5) * step;
+    const pc = new THREE.Group();
+    const col = parkColors[Math.floor(rand() * parkColors.length)];
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.62, 4.0), new THREE.MeshStandardMaterial({ color: col, metalness: 0.45, roughness: 0.35 }));
+    body.position.y = 0.62;
+    pc.add(body);
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.52, 1.9), glassMat);
+    cab.position.set(0, 1.18, -0.1);
+    pc.add(cab);
+    for (const wx of [-0.9, 0.9]) {
+      for (const wz of [-1.2, 1.2]) {
+        const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.24, 8), tireMat);
+        wh.rotation.z = Math.PI / 2;
+        wh.position.set(wx, 0.34, wz);
+        pc.add(wh);
+      }
+    }
+    pc.position.set(horizontal ? off : 0, 0.08, horizontal ? 0 : off);
+    pc.rotation.y = horizontal ? 0 : Math.PI / 2;
+    group.add(pc);
+  }
+
+  group.position.set(x, 0, z);
+  return group;
+}
+
+// === FLYING 3D BIRD ===
+function createBird(cx, baseY, cz, radius, phase) {
+  const group = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xf4f6f8, roughness: 0.7 });
+  const tipMat = new THREE.MeshStandardMaterial({ color: 0x262c36, roughness: 0.75 });
+  const beakMat = new THREE.MeshStandardMaterial({ color: 0xffa822, roughness: 0.6 });
+
+  const body = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.55, 6), bodyMat);
+  body.rotation.x = Math.PI / 2;
+  group.add(body);
+
+  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.14, 5), beakMat);
+  beak.rotation.x = Math.PI / 2;
+  beak.position.z = 0.32;
+  group.add(beak);
+
+  const wingGeo = new THREE.BoxGeometry(0.68, 0.03, 0.22);
+  wingGeo.translate(0.34, 0, 0);
+  const wingL = new THREE.Group();
+  wingL.add(new THREE.Mesh(wingGeo, bodyMat));
+  const tipL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.032, 0.18), tipMat);
+  tipL.position.set(0.72, 0, 0);
+  wingL.add(tipL);
+  group.add(wingL);
+
+  const wingRGeo = new THREE.BoxGeometry(0.68, 0.03, 0.22);
+  wingRGeo.translate(-0.34, 0, 0);
+  const wingR = new THREE.Group();
+  wingR.add(new THREE.Mesh(wingRGeo, bodyMat));
+  const tipR = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.032, 0.18), tipMat);
+  tipR.position.set(-0.72, 0, 0);
+  wingR.add(tipR);
+  group.add(wingR);
+
+  group.position.set(cx, baseY, cz);
+  return { group, wingL, wingR, cx, baseY, cz, radius, phase, speed: 0.22 + (phase % 0.18) };
+}
+
+// === WALKING 3D DOG ===
+function createDog(cx, cz, idx, rand) {
+  const group = new THREE.Group();
+  const furColors = [0xc98a4b, 0x5c3d28, 0xe8d5b7, 0x2b2826, 0xa86434];
+  const furMat = new THREE.MeshStandardMaterial({ color: furColors[idx % furColors.length], roughness: 0.88 });
+  const noseMat = new THREE.MeshStandardMaterial({ color: 0x161414, roughness: 0.4 });
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.32, 0.72), furMat);
+  body.position.y = 0.46;
+  group.add(body);
+
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.24, 0.28), furMat);
+  head.position.set(0, 0.66, 0.38);
+  group.add(head);
+
+  const snout = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.11, 0.16), furMat);
+  snout.position.set(0, 0.61, 0.56);
+  group.add(snout);
+
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 6), noseMat);
+  nose.position.set(0, 0.64, 0.65);
+  group.add(nose);
+
+  // Floppy ears
+  for (const ex of [-0.14, 0.14]) {
+    const ear = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 0.10), furMat);
+    ear.position.set(ex, 0.68, 0.34);
+    ear.rotation.z = ex > 0 ? -0.25 : 0.25;
+    group.add(ear);
+  }
+
+  // Wagging tail
+  const tail = new THREE.Group();
+  tail.position.set(0, 0.56, -0.36);
+  const tMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.025, 0.32, 5), furMat);
+  tMesh.position.set(0, 0.14, -0.06);
+  tMesh.rotation.x = -0.45;
+  tail.add(tMesh);
+  group.add(tail);
+
+  // 4 Legs
+  const legGeo = new THREE.CylinderGeometry(0.048, 0.04, 0.36, 6);
+  legGeo.translate(0, -0.18, 0);
+  const mkLeg = (lx, lz) => {
+    const m = new THREE.Mesh(legGeo, furMat);
+    m.position.set(lx, 0.36, lz);
+    group.add(m);
+    return m;
+  };
+  const legFL = mkLeg(0.11, 0.24);
+  const legFR = mkLeg(-0.11, 0.24);
+  const legBL = mkLeg(0.11, -0.24);
+  const legBR = mkLeg(-0.11, -0.24);
+
+  const baseY = cx > WORLD_CONFIG.beachStartX ? 0.0 : 0.22;
+  group.position.set(cx, baseY, cz);
+  return {
+    group, legFL, legFR, legBL, legBR, tail,
+    cx, cz, baseY,
+    patrolLen: 4.5 + rand() * 5.0,
+    patrolWid: 2.0 + rand() * 3.0,
+    speed: 0.35 + rand() * 0.25,
+    phase: rand() * Math.PI * 2,
+    legFreq: 8.5,
+    tailFreq: 11.0,
+  };
+}
+
+// === WALKING 3D CAT ===
+function createCat(cx, cz, idx, rand) {
+  const group = new THREE.Group();
+  const furColors = [0xf29f4b, 0x24262e, 0xf0ede8, 0x8d929c, 0xc97b42];
+  const furMat = new THREE.MeshStandardMaterial({ color: furColors[idx % furColors.length], roughness: 0.85 });
+
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.20, 0.48), furMat);
+  body.position.y = 0.29;
+  group.add(body);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.115, 8, 8), furMat);
+  head.position.set(0, 0.42, 0.26);
+  group.add(head);
+
+  // Pointed triangular cat ears!
+  const earGeo = new THREE.ConeGeometry(0.042, 0.10, 4);
+  for (const ex of [-0.065, 0.065]) {
+    const ear = new THREE.Mesh(earGeo, furMat);
+    ear.position.set(ex, 0.52, 0.26);
+    group.add(ear);
+  }
+
+  // Tall upright curved cat tail
+  const tail = new THREE.Group();
+  tail.position.set(0, 0.36, -0.24);
+  const tMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.018, 0.36, 5), furMat);
+  tMesh.position.set(0, 0.17, -0.04);
+  tMesh.rotation.x = -0.22;
+  tail.add(tMesh);
+  group.add(tail);
+
+  const legGeo = new THREE.CylinderGeometry(0.032, 0.026, 0.24, 6);
+  legGeo.translate(0, -0.12, 0);
+  const mkLeg = (lx, lz) => {
+    const m = new THREE.Mesh(legGeo, furMat);
+    m.position.set(lx, 0.24, lz);
+    group.add(m);
+    return m;
+  };
+  const legFL = mkLeg(0.07, 0.16);
+  const legFR = mkLeg(-0.07, 0.16);
+  const legBL = mkLeg(0.07, -0.16);
+  const legBR = mkLeg(-0.07, -0.16);
+
+  const baseY = cx > WORLD_CONFIG.beachStartX ? 0.0 : 0.22;
+  group.position.set(cx, baseY, cz);
+  return {
+    group, legFL, legFR, legBL, legBR, tail,
+    cx, cz, baseY,
+    patrolLen: 3.0 + rand() * 4.0,
+    patrolWid: 1.5 + rand() * 2.5,
+    speed: 0.28 + rand() * 0.22,
+    phase: rand() * Math.PI * 2,
+    legFreq: 7.5,
+    tailFreq: 4.5,
+  };
 }

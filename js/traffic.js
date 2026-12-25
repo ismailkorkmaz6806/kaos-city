@@ -18,16 +18,21 @@ const CHALLENGER_TRAFFIC_COLORS = [
 ];
 
 class TrafficCar {
-  constructor(scene, roadCoords, useChallenger = false, colorIdx = 0) {
+  constructor(scene, roadCoords, vehicleType = 'sedan', colorIdx = 0) {
     this.roadCoords = roadCoords;
-    this.useChallenger = useChallenger;
+    this.vehicleType = vehicleType; // 'challenger' | 'bus' | 'taxi' | 'sedan'
+    this.useChallenger = vehicleType === 'challenger';
     this.challengerColor = CHALLENGER_TRAFFIC_COLORS[colorIdx % CHALLENGER_TRAFFIC_COLORS.length];
     this.wheels = [];
     this.pos = new THREE.Vector3();
     this.vel = new THREE.Vector3();
     this.axis = Math.random() > 0.5 ? 'z' : 'x';
     this.dir = Math.random() > 0.5 ? 1 : -1;
-    this.baseSpeed = 12 + Math.random() * 10; // ~45-80 km/h
+    this.baseSpeed = vehicleType === 'bus'
+      ? (9 + Math.random() * 4)
+      : vehicleType === 'taxi'
+        ? (13 + Math.random() * 8)
+        : (12 + Math.random() * 10);
     this.speed = this.baseSpeed;
     this.stunTimer = 0;
 
@@ -45,7 +50,13 @@ class TrafficCar {
       this.heading = this.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
     }
 
-    this.group = this.buildMesh();
+    if (vehicleType === 'bus') {
+      this.group = this.buildBusMesh();
+    } else if (vehicleType === 'taxi') {
+      this.group = this.buildTaxiMesh();
+    } else {
+      this.group = this.buildMesh();
+    }
     this.group.position.copy(this.pos);
     this.group.rotation.y = this.heading;
     scene.add(this.group);
@@ -127,6 +138,138 @@ class TrafficCar {
     return group;
   }
 
+  buildBusMesh() {
+    const group = new THREE.Group();
+    const busWhite = new THREE.MeshStandardMaterial({ color: 0xf2f5fa, roughness: 0.45, metalness: 0.15 });
+    const busBlue = new THREE.MeshStandardMaterial({ color: 0x0088cc, roughness: 0.4, metalness: 0.2 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x162436, metalness: 0.6, roughness: 0.15, transparent: true, opacity: 0.65 });
+    const tireMat = new THREE.MeshStandardMaterial({ color: 0x15161b, roughness: 0.9 });
+    const acMat = new THREE.MeshStandardMaterial({ color: 0xd6dce6, roughness: 0.6 });
+
+    // Lower blue body + upper white roof frame
+    const lower = new THREE.Mesh(new THREE.BoxGeometry(2.55, 1.15, 9.6), busBlue);
+    lower.position.y = 1.02;
+    lower.castShadow = true;
+    group.add(lower);
+
+    const upper = new THREE.Mesh(new THREE.BoxGeometry(2.52, 0.45, 9.5), busWhite);
+    upper.position.y = 2.82;
+    group.add(upper);
+
+    // Panoramic tinted windows (semi-transparent so driver & passengers are visible!)
+    const winSide = new THREE.Mesh(new THREE.BoxGeometry(2.56, 1.05, 8.8), glassMat);
+    winSide.position.y = 2.08;
+    group.add(winSide);
+
+    // Roof AC pod & LED route sign on front
+    const ac = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.28, 3.2), acMat);
+    ac.position.set(0, 3.16, -0.4);
+    group.add(ac);
+
+    const routeSign = new THREE.Mesh(
+      new THREE.BoxGeometry(1.5, 0.24, 0.08),
+      new THREE.MeshBasicMaterial({ color: 0xffb830 })
+    );
+    routeSign.position.set(0, 2.82, 4.78);
+    group.add(routeSign);
+
+    // Headlights & Taillights
+    const hlMat = new THREE.MeshBasicMaterial({ color: 0xfff3c4 });
+    const tlMat = new THREE.MeshBasicMaterial({ color: 0xff2a3c });
+    for (const sx of [-0.9, 0.9]) {
+      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.18, 0.08), hlMat);
+      hl.position.set(sx, 0.85, 4.82);
+      group.add(hl);
+      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.08), tlMat);
+      tl.position.set(sx, 0.95, -4.82);
+      group.add(tl);
+    }
+
+    // 4 heavy bus wheels
+    const wheelGeo = new THREE.CylinderGeometry(0.48, 0.48, 0.34, 10);
+    wheelGeo.rotateZ(Math.PI / 2);
+    for (const wx of [-1.22, 1.22]) {
+      for (const wz of [-3.0, 3.0]) {
+        const w = new THREE.Mesh(wheelGeo, tireMat);
+        w.position.set(wx, 0.48, wz);
+        group.add(w);
+        this.wheels.push(w);
+      }
+    }
+
+    // Bus Driver + 4 Seated Passengers inside!
+    group.add(this.buildDriverNPC(0.68, 2.05, 3.55));
+    group.add(this.buildDriverNPC(-0.68, 2.05, 1.4));
+    group.add(this.buildDriverNPC(0.68, 2.05, -0.2));
+    group.add(this.buildDriverNPC(-0.68, 2.05, -1.8));
+    group.add(this.buildDriverNPC(0.68, 2.05, -3.2));
+
+    return group;
+  }
+
+  buildTaxiMesh() {
+    const group = new THREE.Group();
+    const taxiYellow = new THREE.MeshStandardMaterial({ color: 0xf7b801, metalness: 0.35, roughness: 0.32 });
+    const checkerMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1f, roughness: 0.7 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x162033, metalness: 0.7, roughness: 0.15, transparent: true, opacity: 0.72 });
+    const tireMat = new THREE.MeshStandardMaterial({ color: 0x15161b, roughness: 0.9 });
+
+    const body = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.66, 4.3), taxiYellow);
+    body.position.y = 0.66;
+    body.castShadow = true;
+    group.add(body);
+
+    // Classic black side stripe
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.02, 0.12, 3.4), checkerMat);
+    stripe.position.y = 0.72;
+    group.add(stripe);
+
+    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.56, 2.15), glassMat);
+    cabin.position.set(0, 1.24, -0.1);
+    group.add(cabin);
+
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.08, 1.85), taxiYellow);
+    roof.position.set(0, 1.54, -0.1);
+    group.add(roof);
+
+    // Glowing TAXI roof sign!
+    const sign = new THREE.Mesh(
+      new THREE.BoxGeometry(0.68, 0.22, 0.24),
+      new THREE.MeshStandardMaterial({ color: 0xffe45e, emissive: 0xffc400, emissiveIntensity: 2.0 })
+    );
+    sign.position.set(0, 1.68, -0.05);
+    group.add(sign);
+
+    // Headlights & Taillights
+    const hlMat = new THREE.MeshBasicMaterial({ color: 0xfff3c4 });
+    const tlMat = new THREE.MeshBasicMaterial({ color: 0xff2a3c });
+    for (const sx of [-0.64, 0.64]) {
+      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.14, 0.08), hlMat);
+      hl.position.set(sx, 0.72, 2.16);
+      group.add(hl);
+      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.14, 0.08), tlMat);
+      tl.position.set(sx, 0.72, -2.16);
+      group.add(tl);
+    }
+
+    // Wheels
+    const wheelGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.26, 10);
+    wheelGeo.rotateZ(Math.PI / 2);
+    for (const wx of [-0.96, 0.96]) {
+      for (const wz of [-1.32, 1.32]) {
+        const w = new THREE.Mesh(wheelGeo, tireMat);
+        w.position.set(wx, 0.35, wz);
+        group.add(w);
+        this.wheels.push(w);
+      }
+    }
+
+    // Taxi Driver + Rear Passenger!
+    group.add(this.buildDriverNPC(0.34, 1.12, 0.15));
+    group.add(this.buildDriverNPC(-0.32, 1.12, -0.58));
+    return group;
+  }
+
   buildDriverNPC(x, y, z) {
     const npc = new THREE.Group();
     const skinColors = [0xe2b18d, 0xc78960, 0x8f593b, 0xf0c9ab];
@@ -201,14 +344,21 @@ class TrafficCar {
   }
 }
 
-export function createTrafficSystem(scene, roadCoords, count = 16) {
+export function createTrafficSystem(scene, roadCoords, count = 20) {
   const cars = [];
   let chalIdx = 0;
   for (let i = 0; i < count; i++) {
-    // 6 lightweight Dodge Challengers in distinct colors + 10 regular cars (locked 60 FPS!)
-    const isChallenger = (i % 2 === 0) && chalIdx < 6;
-    cars.push(new TrafficCar(scene, roadCoords, isChallenger, chalIdx));
-    if (isChallenger) chalIdx++;
+    // 3 City Buses + 5 Yellow Taxis + 6 Dodge Challengers + 6 Regular Sedans (60 FPS!)
+    let vType = 'sedan';
+    if (i < 3) {
+      vType = 'bus';
+    } else if (i < 8) {
+      vType = 'taxi';
+    } else if (chalIdx < 6) {
+      vType = 'challenger';
+    }
+    cars.push(new TrafficCar(scene, roadCoords, vType, chalIdx));
+    if (vType === 'challenger') chalIdx++;
   }
 
   // Load lightweight 830KB traffic_challenger.glb ONCE (25x lighter than player GLB -> zero lag!)

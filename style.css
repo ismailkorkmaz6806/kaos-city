@@ -852,3 +852,36 @@ kbd {
   letter-spacing: 0.5px;
   white-space: nowrap;
 }
+
+#crosshair {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  width: 22px;
+  height: 22px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 25;
+}
+
+#crosshair::before,
+#crosshair::after {
+  content: '';
+  position: absolute;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 0 6px rgba(0, 240, 255, 0.9);
+}
+
+#crosshair::before {
+  top: 10px;
+  left: 0;
+  width: 22px;
+  height: 2px;
+}
+
+#crosshair::after {
+  left: 10px;
+  top: 0;
+  width: 2px;
+  height: 22px;
+}
