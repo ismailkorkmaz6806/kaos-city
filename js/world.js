@@ -1008,12 +1008,19 @@ export function buildWorld(scene) {
       s.armR.rotation.x = -1.2 - Math.sin(t * 1.4) * 0.65;
     }
 
-    // Respawn eaten fruit platters after 12 seconds
+    // Respawn eaten fruit platters & drunk cocktails after 12 seconds
     for (const it of interactables) {
-      if (it.type === 'fruit_table' && it.respawnAt > 0 && time >= it.respawnAt) {
-        it.eatenCount = 0;
-        it.respawnAt = 0;
-        if (it.fruits) it.fruits.forEach((f) => (f.visible = true));
+      if (it.type === 'fruit_table') {
+        if (it.respawnAt > 0 && time >= it.respawnAt) {
+          it.eatenCount = 0;
+          it.respawnAt = 0;
+          if (it.fruits) it.fruits.forEach((f) => (f.visible = true));
+        }
+        if (it.cupRespawnAt > 0 && time >= it.cupRespawnAt) {
+          it.drunkCount = 0;
+          it.cupRespawnAt = 0;
+          if (it.cups) it.cups.forEach((c) => (c.visible = true));
+        }
       }
     }
   }
@@ -1316,15 +1323,19 @@ function createBeachResortSet(x, z, colorHex, rand, interactables) {
   tbl.add(tTop);
 
   // Two tropical cocktail glasses with tiny straws!
+  const cupGroups = [];
   for (let c = 0; c < 2; c++) {
+    const cg = new THREE.Group();
     const cMat = A.cocktailMats[Math.floor(rand() * A.cocktailMats.length)];
     const cup = new THREE.Mesh(A.cupGeo, cMat);
     cup.position.set(-0.14 + c * 0.26, 0.68, -0.12 + c * 0.08);
-    tbl.add(cup);
+    cg.add(cup);
     const straw = new THREE.Mesh(A.strawGeo, A.whiteMat);
     straw.position.set(-0.12 + c * 0.26, 0.79, -0.12 + c * 0.08);
     straw.rotation.z = 0.25;
-    tbl.add(straw);
+    cg.add(straw);
+    tbl.add(cg);
+    cupGroups.push(cg);
   }
 
   // Fruit platter bowl (watermelon, oranges, pineapple!)
@@ -1350,11 +1361,14 @@ function createBeachResortSet(x, z, colorHex, rand, interactables) {
       x: x + 0.85,
       y: 0.65,
       z,
-      radius: 2.2,
+      radius: 2.35,
       fruits: [f1, f2, f3],
       eatenCount: 0,
       respawnAt: 0,
-      label: '[E] Meyve Ye & Kokteyl İç',
+      cups: cupGroups,
+      drunkCount: 0,
+      cupRespawnAt: 0,
+      label: '[Q] Meyve Ye   •   [X] Kokteyl İç',
     });
   }
 
@@ -1633,6 +1647,20 @@ function createEnterableHouse(bx, bz, w, d, doorSide, rand, colliders, interacta
   const hf3 = new THREE.Mesh(A.fruitGeo, A.pineMat);
   hf3.position.set(dtX, 1.06, dtZ - 0.05);
   group.add(hf3);
+  // Two cocktail glasses on indoor dining table too!
+  const hCups = [];
+  for (let c = 0; c < 2; c++) {
+    const cg = new THREE.Group();
+    const cup = new THREE.Mesh(A.cupGeo, A.cocktailMats[c % A.cocktailMats.length]);
+    cup.position.set(dtX + (c === 0 ? -0.45 : 0.45), 1.01, dtZ + 0.12);
+    cg.add(cup);
+    const straw = new THREE.Mesh(A.strawGeo, A.whiteMat);
+    straw.position.set(dtX + (c === 0 ? -0.43 : 0.47), 1.12, dtZ + 0.12);
+    straw.rotation.z = 0.22;
+    cg.add(straw);
+    group.add(cg);
+    hCups.push(cg);
+  }
   if (interactables) {
     const fw = toWorld(dtX, dtZ);
     interactables.push({
@@ -1640,11 +1668,14 @@ function createEnterableHouse(bx, bz, w, d, doorSide, rand, colliders, interacta
       x: fw.x,
       y: baseY + 0.95,
       z: fw.z,
-      radius: 2.3,
+      radius: 2.35,
       fruits: [hf1, hf2, hf3],
       eatenCount: 0,
       respawnAt: 0,
-      label: '[E] Masadan Meyve Ye',
+      cups: hCups,
+      drunkCount: 0,
+      cupRespawnAt: 0,
+      label: '[Q] Meyve Ye   •   [X] Kokteyl İç',
     });
   }
 

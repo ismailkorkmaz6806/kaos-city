@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { buildWorld } from './world.js?v=29';
+import { buildWorld } from './world.js?v=30';
 import { PlayerCar } from './car.js?v=26';
 import { createTrafficSystem } from './traffic.js?v=28';
-import { PlayerCharacter } from './player.js?v=29';
+import { PlayerCharacter } from './player.js?v=30';
 import { CarAudio } from './audio.js';
 import { GameHUD } from './hud.js?v=29';
 import { FallbackCanvasRenderer } from './fallback2d.js';
@@ -149,13 +149,14 @@ function showActionToast(msg, duration = 2.6) {
   actionToastTimer = duration;
 }
 
-function findNearestInteractable() {
+function findNearestByType(types) {
   if (!world.interactables || !isOnFoot) return null;
   let best = null;
   let bestDist = Infinity;
   for (const item of world.interactables) {
+    if (!types.includes(item.type)) continue;
     const d = Math.hypot(player.pos.x - item.x, player.pos.z - item.z);
-    if (d < (item.radius || 2.3) && d < bestDist) {
+    if (d < (item.radius || 2.35) && d < bestDist) {
       bestDist = d;
       best = item;
     }
@@ -163,34 +164,75 @@ function findNearestInteractable() {
   return best;
 }
 
-function handleInteract() {
+// [E] Sit / Lounge / Stand up
+function handleSitInteract() {
   if (!gameStarted || !isOnFoot) return;
   if (player.sitState) {
     player.standUp();
     return;
   }
-  const item = findNearestInteractable();
-  if (!item) return;
+  const seat = findNearestByType(['lounger', 'sofa']);
+  if (!seat) return;
+  player.sitOn(seat);
+  const msg = seat.type === 'sofa'
+    ? 'Koltuğa oturdun! (Kalkmak için [E] veya WASD • Sigara: [K])'
+    : 'Şezlongda keyif zamanı! (Kalkmak için [E] veya WASD • Sigara: [K])';
+  showActionToast(msg, 3.0);
+}
 
-  if (item.type === 'lounger' || item.type === 'sofa') {
-    player.sitOn(item);
-    const msg = item.type === 'sofa'
-      ? 'Koltuğa oturdun! (Kalkmak için [E] veya WASD)'
-      : 'Keyif zamanı! (Kalkmak için [E] veya WASD)';
-    showActionToast(msg, 2.8);
-  } else if (item.type === 'fruit_table') {
-    if (item.eatenCount < item.fruits.length) {
-      item.fruits[item.eatenCount].visible = false;
-      item.eatenCount += 1;
-      if (item.eatenCount >= item.fruits.length) {
-        item.respawnAt = clock.elapsedTime + 12.0;
-      }
-      player.startEating();
-      car.health = Math.min(100, car.health + 20);
-      showActionToast('🍉 Tropikal Meyve & Kokteyl yedin! (+20 CAN)', 2.6);
-    } else {
-      showActionToast('Tabak boşaldı! Yeni meyveler birazdan geliyor...', 2.0);
+// [Q] Eat Fruit from Fruit Platter (separate from sitting & cocktail!)
+function handleEatFruit() {
+  if (!gameStarted || !isOnFoot) return;
+  const table = findNearestByType(['fruit_table']);
+  if (!table) return;
+  if (table.eatenCount < table.fruits.length) {
+    const colors = [0xe63956, 0xff8c24, 0xf2c94c];
+    const fruitNames = ['Karpuz', 'Portakal', 'Ananas'];
+    const idx = table.eatenCount;
+    table.fruits[idx].visible = false;
+    table.eatenCount += 1;
+    if (table.eatenCount >= table.fruits.length) {
+      table.respawnAt = clock.elapsedTime + 12.0;
     }
+    player.startEatingFruit(colors[idx % colors.length]);
+    car.health = Math.min(100, car.health + 15);
+    showActionToast(`🍉 ${fruitNames[idx % fruitNames.length]} yiyorsun! (+15 CAN)`, 2.4);
+  } else {
+    showActionToast('Meyve tabağı boşaldı! Birazdan yenilenecek...', 2.0);
+  }
+}
+
+// [X] Drink Cocktail from Table (separate from fruit & sitting!)
+function handleDrinkCocktail() {
+  if (!gameStarted || !isOnFoot) return;
+  const table = findNearestByType(['fruit_table']);
+  if (!table || !table.cups) return;
+  if (table.drunkCount < table.cups.length) {
+    table.cups[table.drunkCount].visible = false;
+    table.drunkCount += 1;
+    if (table.drunkCount >= table.cups.length) {
+      table.cupRespawnAt = clock.elapsedTime + 12.0;
+    }
+    player.startDrinkingCocktail();
+    car.health = Math.min(100, car.health + 20);
+    showActionToast('🍹 Soğuk tropikal kokteyl içiyorsun! (+20 CAN)', 2.4);
+  } else {
+    showActionToast('Kokteyller bitti! Yeni kokteyller hazırlanıyor...', 2.0);
+  }
+}
+
+// [K] Pull Cigarette from Pocket -> Put in Mouth -> Puff with 3D Smoke on every press!
+function handleSmokeCigarette() {
+  if (!gameStarted || !isOnFoot) return;
+  const res = player.useCigarette();
+  if (res.status === 'water') {
+    showActionToast('Suda yüzerken sigara yakamazsın!', 2.0);
+  } else if (res.status === 'lit') {
+    showActionToast(`🚬 Cebinden sigara çıkarıp yaktın! (Tekrar çekmek için [K] • ${res.puffsLeft} nefes)`, 2.8);
+  } else if (res.status === 'puff') {
+    showActionToast(`💨 Derin bir nefes çektin... (Kalan: ${res.puffsLeft} nefes • [K])`, 2.0);
+  } else if (res.status === 'last_puff') {
+    showActionToast('🚬 Son nefesi çektin, sigara bitti! (Yenisi için [K])', 2.4);
   }
 }
 
@@ -420,8 +462,20 @@ window.addEventListener('keydown', (e) => {
     case 'Digit5': setCameraMode(4); break;
     case 'Digit6': setCameraMode(5); break;
     case 'KeyQ':
+      if (isOnFoot) {
+        handleEatFruit();
+      } else {
+        lookBackHeld = true;
+      }
+      break;
     case 'KeyV':
       lookBackHeld = true;
+      break;
+    case 'KeyX':
+      if (isOnFoot) handleDrinkCocktail();
+      break;
+    case 'KeyK':
+      if (isOnFoot) handleSmokeCigarette();
       break;
     case 'KeyT':
       cycleTimeOfDay();
@@ -445,7 +499,7 @@ window.addEventListener('keydown', (e) => {
       toggleOnFoot();
       break;
     case 'KeyE':
-      handleInteract();
+      handleSitInteract();
       break;
     case 'KeyH':
       hud.toggleControlsHint();
@@ -744,22 +798,32 @@ function animate() {
       }
 
       if (interactPrompt) {
-        const nearest = findNearestInteractable();
+        const seat = findNearestByType(['lounger', 'sofa']);
+        const table = findNearestByType(['fruit_table']);
         const distToCar = player.pos.distanceTo(car.pos);
+        const hints = [];
+
         if (player.sitState) {
-          interactPrompt.textContent = '[E] veya [WASD] Kalk';
-          interactPrompt.classList.remove('hidden');
-        } else if (nearest) {
-          interactPrompt.textContent = nearest.label;
-          interactPrompt.classList.remove('hidden');
-        } else if (distToCar < 6.5) {
-          interactPrompt.textContent = '[F] Araca Bin';
-          interactPrompt.classList.remove('hidden');
-        } else if (player.isSwimming) {
-          interactPrompt.textContent = 'YÜZÜYORSUN — Kumsala çıkıp [F] ile araca binebilirsin';
-          interactPrompt.classList.remove('hidden');
-        } else if (player.isWading) {
-          interactPrompt.textContent = 'SIĞ SUDA YÜRÜYORSUN — İlerledikçe otomatik yüzmeye geçer';
+          hints.push('[E] Kalk');
+          if (table) hints.push('[Q] Meyve Ye   •   [X] Kokteyl İç');
+          hints.push(player.hasCigarette ? '[K] Sigaradan Çek' : '[K] Sigara Yak');
+        } else {
+          if (seat) hints.push(seat.label);
+          if (table) hints.push(table.label);
+          if (distToCar < 6.5) hints.push('[F] Araca Bin');
+          if (hints.length === 0) {
+            if (player.isSwimming) {
+              hints.push('YÜZÜYORSUN — Kumsala çıkıp [F] ile araca bin');
+            } else if (player.isWading) {
+              hints.push('SIĞ SUDA YÜRÜYORSUN — İlerledikçe otomatik yüzmeye geçer');
+            } else if (player.hasCigarette) {
+              hints.push(`[K] Sigaradan Çek (${player.puffsLeft} nefes)`);
+            }
+          }
+        }
+
+        if (hints.length > 0) {
+          interactPrompt.textContent = hints.join('   |   ');
           interactPrompt.classList.remove('hidden');
         } else {
           interactPrompt.classList.add('hidden');

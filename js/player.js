@@ -3,7 +3,7 @@ import { WORLD_CONFIG } from './world.js';
 
 /**
  * Playable GTA-style On-Foot, Shallow Wading, Freestyle Ocean Swimming,
- * Lounger/Sofa Sitting, and Fruit Eating Character!
+ * Lounger/Sofa Sitting, Fruit Eating, Cocktail Drinking & Pocket Cigarette Character!
  */
 export class PlayerCharacter {
   constructor(scene) {
@@ -17,11 +17,27 @@ export class PlayerCharacter {
     this.isGrounded = true;
     this.animTime = 0;
 
-    // Sitting / Lounging & Eating states
+    // Sitting / Lounging state
     this.sitState = null; // null | 'lounger' | 'sofa'
     this.sitTarget = null;
     this.preSitPos = new THREE.Vector3();
-    this.eatTimer = 0;
+
+    // Separate Action Animations: Eating Fruit, Drinking Cocktail, Smoking Cigarette
+    this.actionAnim = null; // null | 'eat' | 'drink'
+    this.actionTimer = 0;
+    this.actionDuration = 0;
+
+    // Pocket Cigarette State
+    this.hasCigarette = false;
+    this.puffsLeft = 0;
+    this.cigPhase = null; // null | 'draw' | 'puff'
+    this.cigTimer = 0;
+    this.cigExhaled = false;
+    this.idleSmokeAcc = 0;
+
+    // 3D Cigarette Smoke Particles
+    this.smokeGeo = new THREE.SphereGeometry(0.055, 6, 6);
+    this.smokePuffs = [];
 
     this.group = this.buildCharacter();
     this.group.visible = false;
@@ -65,7 +81,7 @@ export class PlayerCharacter {
     hips.position.y = 0.82;
     this.bodyRoot.add(hips);
 
-    // Articulated Head Group (tilts up while swimming so face stays above water!)
+    // Articulated Head Group
     this.headGroup = new THREE.Group();
     this.headGroup.position.set(0, 1.52, 0);
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.155, 10, 10), skinMat);
@@ -80,17 +96,85 @@ export class PlayerCharacter {
     const shades = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.055, 0.07), glassMat);
     shades.position.set(0, 0.13, 0.13);
     this.headGroup.add(shades);
+
+    // Cigarette mesh helper (paper + filter + glowing ember)
+    const cigPaperMat = new THREE.MeshStandardMaterial({ color: 0xf6f6f2, roughness: 0.8 });
+    const cigFilterMat = new THREE.MeshStandardMaterial({ color: 0xd98a3b, roughness: 0.85 });
+    this.cigEmberMat = new THREE.MeshStandardMaterial({
+      color: 0xff4500,
+      emissive: 0xff3b00,
+      emissiveIntensity: 1.8,
+      roughness: 0.4,
+    });
+    const makeCigMesh = () => {
+      const cg = new THREE.Group();
+      const filter = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.038, 6), cigFilterMat);
+      filter.rotation.x = Math.PI / 2;
+      filter.position.z = 0.019;
+      cg.add(filter);
+      const paper = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.085, 6), cigPaperMat);
+      paper.rotation.x = Math.PI / 2;
+      paper.position.z = 0.08;
+      cg.add(paper);
+      const ember = new THREE.Mesh(new THREE.SphereGeometry(0.013, 6, 6), this.cigEmberMat);
+      ember.position.z = 0.126;
+      cg.add(ember);
+      return cg;
+    };
+
+    // Mouth Cigarette (attached to headGroup lips!)
+    this.mouthCig = makeCigMesh();
+    this.mouthCig.position.set(0.025, 0.045, 0.145);
+    this.mouthCig.rotation.set(0.08, 0.12, 0);
+    this.mouthCig.visible = false;
+    this.headGroup.add(this.mouthCig);
+
     this.bodyRoot.add(this.headGroup);
 
-    // Articulated Arms
+    // Articulated Arms (using Groups so props attach cleanly to the right hand!)
     const armGeo = new THREE.CylinderGeometry(0.058, 0.052, 0.54, 7);
     armGeo.translate(0, -0.25, 0);
-    this.armL = new THREE.Mesh(armGeo, skinMat);
+
+    this.armL = new THREE.Group();
     this.armL.position.set(0.29, 1.42, 0);
+    this.armL.add(new THREE.Mesh(armGeo, skinMat));
     this.bodyRoot.add(this.armL);
 
-    this.armR = new THREE.Mesh(armGeo, skinMat);
+    this.armR = new THREE.Group();
     this.armR.position.set(-0.29, 1.42, 0);
+    this.armR.add(new THREE.Mesh(armGeo, skinMat));
+
+    // Hand Props attached at the end of Right Hand (y = -0.51)
+    this.handFruit = new THREE.Mesh(
+      new THREE.SphereGeometry(0.075, 8, 8),
+      new THREE.MeshStandardMaterial({ color: 0xe63956, roughness: 0.45 })
+    );
+    this.handFruit.position.set(0, -0.52, 0.05);
+    this.handFruit.visible = false;
+    this.armR.add(this.handFruit);
+
+    this.handCocktail = new THREE.Group();
+    const cup = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.068, 0.044, 0.17, 8),
+      new THREE.MeshStandardMaterial({ color: 0x38e4ff, emissive: 0x16b8d4, emissiveIntensity: 0.35, roughness: 0.2 })
+    );
+    const straw = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.008, 0.008, 0.16, 4),
+      new THREE.MeshStandardMaterial({ color: 0xffffff })
+    );
+    straw.position.set(0.02, 0.11, 0);
+    straw.rotation.z = 0.25;
+    this.handCocktail.add(cup, straw);
+    this.handCocktail.position.set(0, -0.52, 0.06);
+    this.handCocktail.rotation.x = Math.PI / 2;
+    this.handCocktail.visible = false;
+    this.armR.add(this.handCocktail);
+
+    this.handCig = makeCigMesh();
+    this.handCig.position.set(0, -0.52, 0.04);
+    this.handCig.visible = false;
+    this.armR.add(this.handCig);
+
     this.bodyRoot.add(this.armR);
 
     // Articulated Legs
@@ -126,7 +210,9 @@ export class PlayerCharacter {
     this.isWading = false;
     this.sitState = null;
     this.sitTarget = null;
-    this.eatTimer = 0;
+    this.actionAnim = null;
+    this.actionTimer = 0;
+    this.extinguishCigarette();
     this.group.position.copy(this.pos);
     this.group.rotation.y = this.heading;
     this.group.visible = true;
@@ -136,8 +222,19 @@ export class PlayerCharacter {
     this.active = false;
     this.sitState = null;
     this.sitTarget = null;
+    this.actionAnim = null;
+    this.extinguishCigarette();
     this.group.visible = false;
     this.ripple.visible = false;
+  }
+
+  extinguishCigarette() {
+    this.hasCigarette = false;
+    this.puffsLeft = 0;
+    this.cigPhase = null;
+    this.cigTimer = 0;
+    if (this.mouthCig) this.mouthCig.visible = false;
+    if (this.handCig) this.handCig.visible = false;
   }
 
   sitOn(interactable) {
@@ -161,18 +258,237 @@ export class PlayerCharacter {
     this.headGroup.rotation.set(0, 0, 0);
   }
 
-  startEating() {
-    this.eatTimer = 1.6;
+  startEatingFruit(fruitColorHex = 0xe63956) {
+    this.cigPhase = null;
+    this.handCig.visible = false;
+    this.handCocktail.visible = false;
+    this.handFruit.material.color.setHex(fruitColorHex);
+    this.handFruit.visible = true;
+    this.actionAnim = 'eat';
+    this.actionDuration = 1.9;
+    this.actionTimer = 1.9;
+  }
+
+  startDrinkingCocktail() {
+    this.cigPhase = null;
+    this.handCig.visible = false;
+    this.handFruit.visible = false;
+    this.handCocktail.visible = true;
+    this.actionAnim = 'drink';
+    this.actionDuration = 2.0;
+    this.actionTimer = 2.0;
+  }
+
+  /**
+   * Pocket Cigarette ([K] key):
+   * - First press: reaches into pocket, pulls out cigarette, puts it in mouth & lights it with smoke!
+   * - Subsequent presses: takes a puff with glowing ember + 3D smoke exhale burst!
+   */
+  useCigarette() {
+    if (this.isSwimming) return { status: 'water' };
+    if (this.cigPhase) return { status: 'busy' };
+
+    // Cancel eat/drink prop if active
+    this.actionAnim = null;
+    this.actionTimer = 0;
+    this.handFruit.visible = false;
+    this.handCocktail.visible = false;
+
+    if (!this.hasCigarette) {
+      this.cigPhase = 'draw';
+      this.cigTimer = 1.65;
+      this.cigExhaled = false;
+      this.puffsLeft = 7;
+      return { status: 'lit', puffsLeft: this.puffsLeft };
+    } else {
+      this.cigPhase = 'puff';
+      this.cigTimer = 1.35;
+      this.cigExhaled = false;
+      this.puffsLeft = Math.max(0, this.puffsLeft - 1);
+      return { status: this.puffsLeft > 0 ? 'puff' : 'last_puff', puffsLeft: this.puffsLeft };
+    }
+  }
+
+  spawnSmoke(count = 6, bigExhale = true) {
+    this.group.updateMatrixWorld(true);
+    const origin = new THREE.Vector3(0.025, 0.05, 0.25);
+    this.headGroup.localToWorld(origin);
+
+    const fwdX = Math.sin(this.heading);
+    const fwdZ = Math.cos(this.heading);
+
+    for (let i = 0; i < count; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xe6ecf2,
+        transparent: true,
+        opacity: bigExhale ? 0.56 : 0.34,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(this.smokeGeo, mat);
+      mesh.position.copy(origin);
+      mesh.position.x += (Math.random() - 0.5) * 0.08;
+      mesh.position.y += (Math.random() - 0.5) * 0.06;
+      mesh.position.z += (Math.random() - 0.5) * 0.08;
+      const startScale = bigExhale ? (0.7 + Math.random() * 0.5) : 0.45;
+      mesh.scale.setScalar(startScale);
+      this.scene.add(mesh);
+
+      const spd = bigExhale ? (0.55 + Math.random() * 0.65) : 0.12;
+      this.smokePuffs.push({
+        mesh,
+        mat,
+        vx: fwdX * spd + (Math.random() - 0.5) * 0.28,
+        vy: (bigExhale ? 0.45 : 0.32) + Math.random() * 0.25,
+        vz: fwdZ * spd + (Math.random() - 0.5) * 0.28,
+        life: 0,
+        maxLife: bigExhale ? (1.5 + Math.random() * 0.7) : 1.0,
+        scale: startScale,
+      });
+    }
+  }
+
+  updateSmokeParticles(dt) {
+    for (let i = this.smokePuffs.length - 1; i >= 0; i--) {
+      const p = this.smokePuffs[i];
+      p.life += dt;
+      if (p.life >= p.maxLife) {
+        this.scene.remove(p.mesh);
+        p.mat.dispose();
+        this.smokePuffs.splice(i, 1);
+        continue;
+      }
+      const t = p.life / p.maxLife;
+      p.mesh.position.x += p.vx * dt;
+      p.mesh.position.y += p.vy * dt;
+      p.mesh.position.z += p.vz * dt;
+      p.vx *= Math.exp(-1.8 * dt);
+      p.vz *= Math.exp(-1.8 * dt);
+      const sc = p.scale + t * 2.8;
+      p.mesh.scale.setScalar(sc);
+      p.mat.opacity = (1 - t) * (1 - t) * 0.52;
+    }
+  }
+
+  applyUpperBodyActions(dt) {
+    // 1. Eating Fruit Animation (clear hand-to-mouth biting + head chewing!)
+    if (this.actionAnim === 'eat' && this.actionTimer > 0) {
+      this.actionTimer -= dt;
+      const elapsed = this.actionDuration - Math.max(0, this.actionTimer);
+      const lift = Math.min(1, elapsed / 0.28) * Math.min(1, Math.max(0, this.actionTimer) / 0.28);
+      const biteWave = Math.sin(elapsed * 8.5) * 0.22;
+      this.armR.rotation.x = -2.05 * lift + biteWave * lift;
+      this.armR.rotation.z = 0.42 * lift;
+      this.headGroup.rotation.x += (0.12 + Math.sin(elapsed * 14) * 0.08) * lift;
+      if (this.actionTimer <= 0) {
+        this.actionAnim = null;
+        this.handFruit.visible = false;
+      }
+      return;
+    }
+
+    // 2. Drinking Cocktail Animation (raise glass with straw to mouth & tilt head back!)
+    if (this.actionAnim === 'drink' && this.actionTimer > 0) {
+      this.actionTimer -= dt;
+      const elapsed = this.actionDuration - Math.max(0, this.actionTimer);
+      const lift = Math.min(1, elapsed / 0.35) * Math.min(1, Math.max(0, this.actionTimer) / 0.35);
+      this.armR.rotation.x = -2.12 * lift;
+      this.armR.rotation.z = 0.44 * lift;
+      this.headGroup.rotation.x += (-0.28 * lift);
+      if (this.actionTimer <= 0) {
+        this.actionAnim = null;
+        this.handCocktail.visible = false;
+      }
+      return;
+    }
+
+    // 3. Pocket Cigarette Animations (Draw from pocket -> put in mouth, or Puff -> exhale 3D smoke!)
+    if (this.cigPhase === 'draw') {
+      this.cigTimer -= dt;
+      const elapsed = 1.65 - Math.max(0, this.cigTimer);
+      if (elapsed < 0.45) {
+        // Phase A: Reach right hand down to pants pocket
+        const p = elapsed / 0.45;
+        this.armR.rotation.x = 0.28 * p;
+        this.armR.rotation.z = -0.22 * p;
+        this.handCig.visible = false;
+      } else if (elapsed < 1.05) {
+        // Phase B: Pull cigarette out of pocket and bring up to mouth!
+        const p = (elapsed - 0.45) / 0.60;
+        this.handCig.visible = true;
+        this.armR.rotation.x = 0.28 * (1 - p) + (-2.18) * p;
+        this.armR.rotation.z = -0.22 * (1 - p) + 0.42 * p;
+        this.headGroup.rotation.x += 0.14 * p;
+        this.cigEmberMat.emissiveIntensity = 1.5 + p * 3.5;
+      } else {
+        // Phase C: Place cigarette in mouth & exhale first smoke cloud!
+        const p = (elapsed - 1.05) / 0.60;
+        this.handCig.visible = false;
+        this.mouthCig.visible = true;
+        this.hasCigarette = true;
+        this.armR.rotation.x = -2.18 * (1 - p);
+        this.armR.rotation.z = 0.42 * (1 - p);
+        if (!this.cigExhaled) {
+          this.cigExhaled = true;
+          this.spawnSmoke(7, true);
+        }
+      }
+      if (this.cigTimer <= 0) {
+        this.cigPhase = null;
+        this.cigEmberMat.emissiveIntensity = 1.6;
+      }
+      return;
+    }
+
+    if (this.cigPhase === 'puff') {
+      this.cigTimer -= dt;
+      const elapsed = 1.35 - Math.max(0, this.cigTimer);
+      if (elapsed < 0.58) {
+        // Inhale deeply: hand rises to cigarette, ember glows bright orange-red!
+        const p = Math.min(1, elapsed / 0.35);
+        this.armR.rotation.x = -2.12 * p;
+        this.armR.rotation.z = 0.40 * p;
+        this.headGroup.rotation.x += -0.14 * p;
+        this.cigEmberMat.emissiveIntensity = 1.8 + p * 4.2;
+      } else {
+        // Exhale 3D smoke cloud while lowering hand!
+        const p = (elapsed - 0.58) / 0.77;
+        this.armR.rotation.x = -2.12 * (1 - p);
+        this.armR.rotation.z = 0.40 * (1 - p);
+        this.cigEmberMat.emissiveIntensity = 1.6 + (1 - p) * 2.5;
+        if (!this.cigExhaled) {
+          this.cigExhaled = true;
+          this.spawnSmoke(8, true);
+        }
+      }
+      if (this.cigTimer <= 0) {
+        this.cigPhase = null;
+        this.cigEmberMat.emissiveIntensity = 1.5;
+        if (this.puffsLeft <= 0) {
+          this.extinguishCigarette();
+        }
+      }
+      return;
+    }
+
+    // Subtle ambient wisp of smoke when holding lit cigarette in mouth
+    if (this.hasCigarette) {
+      this.idleSmokeAcc += dt;
+      if (this.idleSmokeAcc > 0.55) {
+        this.idleSmokeAcc = 0;
+        this.spawnSmoke(1, false);
+      }
+    }
   }
 
   update(dt, input, world, camYaw) {
+    this.updateSmokeParticles(dt);
     if (!this.active) return;
 
     const moveFwd = (input.forward ? 1 : 0) - (input.backward ? 1 : 0);
     const moveStrafe = (input.left ? 1 : 0) - (input.right ? 1 : 0);
     const hasInput = moveFwd !== 0 || moveStrafe !== 0;
 
-    // Handle sitting / lounging state (press WASD or SPACE to stand up!)
+    // Handle sitting / lounging state (can also smoke / eat / drink while sitting!)
     if (this.sitState) {
       if (hasInput || input.handbrake) {
         this.standUp();
@@ -182,7 +498,6 @@ export class PlayerCharacter {
         this.group.position.copy(this.pos);
         this.group.rotation.y = this.heading;
         if (this.sitState === 'lounger') {
-          // Relaxed reclining pose on beach lounger or bed!
           this.bodyRoot.position.set(0, -0.58, -0.18);
           this.bodyRoot.rotation.set(-0.72, 0, 0);
           this.headGroup.rotation.set(0.42, Math.sin(this.animTime * 0.4) * 0.12, 0);
@@ -191,7 +506,6 @@ export class PlayerCharacter {
           this.armL.rotation.set(-0.35, 0, 0.22);
           this.armR.rotation.set(-0.35, 0, -0.22);
         } else {
-          // Sitting upright on living room sofa!
           this.bodyRoot.position.set(0, -0.68, 0.05);
           this.bodyRoot.rotation.set(-0.08, 0, 0);
           this.headGroup.rotation.set(0, Math.sin(this.animTime * 0.5) * 0.14, 0);
@@ -200,6 +514,7 @@ export class PlayerCharacter {
           this.armL.rotation.set(-0.55, 0, 0.18);
           this.armR.rotation.set(-0.55, 0, -0.18);
         }
+        this.applyUpperBodyActions(dt);
         return;
       }
     }
@@ -210,9 +525,9 @@ export class PlayerCharacter {
     const inOceanZone = this.pos.x > WORLD_CONFIG.oceanStartX - 2.0;
     const waterDepth = inOceanZone ? Math.max(0, waterLevel - groundY) : 0;
 
-    // Shallow water (< 1.05m): walk/wade on sandy bottom! Deep water (>= 1.05m): auto-swim!
     this.isSwimming = inOceanZone && waterDepth >= 1.05;
     this.isWading = inOceanZone && waterDepth > 0.08 && waterDepth < 1.05;
+    if (this.isSwimming && this.hasCigarette) this.extinguishCigarette();
 
     let maxSpd;
     if (this.isSwimming) {
@@ -265,7 +580,6 @@ export class PlayerCharacter {
     // Vertical physics: Deep Swimming float vs Shallow Wading & Land Walking/Jumping
     const horizSpd = Math.hypot(this.vel.x, this.vel.z);
     if (this.isSwimming) {
-      // Horizontal freestyle floats slightly higher; treading water keeps head clearly above surface
       const targetY = horizSpd > 0.55
         ? waterLevel - 0.16 + Math.sin(this.animTime * 2.4) * 0.05
         : waterLevel - 1.36 + Math.sin(this.animTime * 2.2) * 0.06;
@@ -287,33 +601,28 @@ export class PlayerCharacter {
       }
     }
 
-    // Procedural Animations: Freestyle Swim, Treading Water, Wading, Walking, Eating
+    // Procedural Animations
     this.animTime += dt * (this.isSwimming ? (3.0 + horizSpd * 0.72) : (1.5 + horizSpd * 1.45));
 
     if (this.isSwimming) {
       const moving = horizSpd > 0.55;
       if (moving) {
-        // Proper Freestyle Swim: prone horizontal torso, head lifted above water, alternating full arm strokes + flutter kick!
         this.bodyRoot.position.y += (-1.05 - this.bodyRoot.position.y) * Math.min(1, 7 * dt);
         this.bodyRoot.rotation.x += (1.38 - this.bodyRoot.rotation.x) * Math.min(1, 7 * dt);
         const phase = this.animTime * 1.35;
         this.bodyRoot.rotation.z += (Math.sin(phase) * 0.16 - this.bodyRoot.rotation.z) * Math.min(1, 8 * dt);
-        // Lift head so swimmer looks forward above water
         this.headGroup.rotation.x += (-0.88 - this.headGroup.rotation.x) * Math.min(1, 8 * dt);
         this.headGroup.rotation.y = Math.sin(phase) * 0.14;
 
-        // Alternating freestyle arm crawl (reach forward overhead -> pull down through water)
         this.armL.rotation.x = -phase % (Math.PI * 2);
         this.armR.rotation.x = -(phase + Math.PI) % (Math.PI * 2);
         this.armL.rotation.z = 0.28 + Math.max(0, Math.sin(phase)) * 0.25;
         this.armR.rotation.z = -0.28 - Math.max(0, -Math.sin(phase)) * 0.25;
 
-        // Fast rhythmic flutter kick
         const kick = Math.sin(this.animTime * 4.4) * 0.32;
         this.legL.rotation.x = kick;
         this.legR.rotation.x = -kick;
       } else {
-        // Treading Water: upright float, head above water, gentle sculling arms & light kicks
         this.bodyRoot.position.y += (0 - this.bodyRoot.position.y) * Math.min(1, 7 * dt);
         this.bodyRoot.rotation.x += (0.14 - this.bodyRoot.rotation.x) * Math.min(1, 7 * dt);
         this.bodyRoot.rotation.z += (0 - this.bodyRoot.rotation.z) * Math.min(1, 8 * dt);
@@ -329,13 +638,11 @@ export class PlayerCharacter {
         this.legR.rotation.x = -Math.sin(this.animTime * 2.2) * 0.28;
       }
 
-      // Animated water ripple ring
       this.ripple.visible = true;
       this.ripple.position.set(this.pos.x, waterLevel + 0.04, this.pos.z);
       const rScale = 1.0 + Math.sin(this.animTime * 2.0) * 0.28;
       this.ripple.scale.set(rScale, 1, rScale);
     } else {
-      // Walking / Running / Shallow Wading
       this.bodyRoot.position.y += (0 - this.bodyRoot.position.y) * Math.min(1, 10 * dt);
       this.bodyRoot.rotation.x += (0 - this.bodyRoot.rotation.x) * Math.min(1, 10 * dt);
       this.bodyRoot.rotation.z += (0 - this.bodyRoot.rotation.z) * Math.min(1, 10 * dt);
@@ -351,7 +658,6 @@ export class PlayerCharacter {
       this.legL.rotation.x = -swing;
       this.legR.rotation.x = swing;
 
-      // Show gentle water ripples while wading in the shallows!
       if (this.isWading) {
         this.ripple.visible = true;
         this.ripple.position.set(this.pos.x, waterLevel + 0.04, this.pos.z);
@@ -360,14 +666,9 @@ export class PlayerCharacter {
       } else {
         this.ripple.visible = false;
       }
-    }
 
-    // Eating / Drinking animation override on Right Arm
-    if (this.eatTimer > 0) {
-      this.eatTimer = Math.max(0, this.eatTimer - dt);
-      const chew = Math.sin(this.eatTimer * 12.0) * 0.22;
-      this.armR.rotation.x = -1.95 + chew;
-      this.armR.rotation.z = 0.28;
+      // Apply eating / drinking / cigarette animations on upper body!
+      this.applyUpperBodyActions(dt);
     }
 
     this.group.position.copy(this.pos);
