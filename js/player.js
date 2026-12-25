@@ -456,6 +456,52 @@ export class PlayerCharacter {
     this.actionTimer = 2.0;
   }
 
+  startPetting(targetPos, spawnHearts = true) {
+    this.cigPhase = null;
+    this.handCig.visible = false;
+    this.handFruit.visible = false;
+    this.handCocktail.visible = false;
+    if (this.hasGun) {
+      this.hasGun = false;
+      if (this.handGun) this.handGun.visible = false;
+    }
+    if (targetPos) {
+      this.heading = Math.atan2(targetPos.x - this.pos.x, targetPos.z - this.pos.z);
+    }
+    this.actionAnim = 'pet';
+    this.actionDuration = 1.5;
+    this.actionTimer = 1.5;
+
+    if (spawnHearts && targetPos) {
+      for (let i = 0; i < 6; i++) {
+        const hMat = new THREE.MeshBasicMaterial({
+          color: i % 2 === 0 ? 0xff4d94 : 0xff85b8,
+          transparent: true,
+          opacity: 0.92,
+          depthWrite: false,
+        });
+        const hMesh = new THREE.Mesh(this.smokeGeo, hMat);
+        hMesh.position.set(
+          targetPos.x + (Math.random() - 0.5) * 0.45,
+          targetPos.y + 0.65 + Math.random() * 0.25,
+          targetPos.z + (Math.random() - 0.5) * 0.45
+        );
+        hMesh.scale.setScalar(0.85);
+        this.scene.add(hMesh);
+        this.smokePuffs.push({
+          mesh: hMesh,
+          mat: hMat,
+          vx: (Math.random() - 0.5) * 0.35,
+          vy: 0.75 + Math.random() * 0.45,
+          vz: (Math.random() - 0.5) * 0.35,
+          life: 0,
+          maxLife: 1.2 + Math.random() * 0.4,
+          scale: 0.85,
+        });
+      }
+    }
+  }
+
   /**
    * Pocket Cigarette ([K] key):
    * - First press: reaches into pocket, pulls out cigarette, puts it in mouth & lights it with smoke!
@@ -574,6 +620,22 @@ export class PlayerCharacter {
       if (this.actionTimer <= 0) {
         this.actionAnim = null;
         this.handCocktail.visible = false;
+      }
+      return;
+    }
+
+    // 2b. Petting Cat/Dog or Filling Food Bowl Animation (lean forward & stroke gently!)
+    if (this.actionAnim === 'pet' && this.actionTimer > 0) {
+      this.actionTimer -= dt;
+      const elapsed = this.actionDuration - Math.max(0, this.actionTimer);
+      const blend = Math.min(1, elapsed / 0.25) * Math.min(1, Math.max(0, this.actionTimer) / 0.25);
+      const stroke = Math.sin(elapsed * 11.0) * 0.24;
+      this.bodyRoot.rotation.x += 0.42 * blend;
+      this.headGroup.rotation.x += 0.25 * blend;
+      this.armR.rotation.x = (-0.85 + stroke) * blend;
+      this.armR.rotation.z = 0.15 * blend;
+      if (this.actionTimer <= 0) {
+        this.actionAnim = null;
       }
       return;
     }

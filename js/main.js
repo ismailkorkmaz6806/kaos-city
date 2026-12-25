@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { buildWorld } from './world.js?v=32';
+import { buildWorld } from './world.js?v=33';
 import { PlayerCar } from './car.js?v=26';
 import { createTrafficSystem } from './traffic.js?v=32';
-import { PlayerCharacter } from './player.js?v=32';
+import { PlayerCharacter } from './player.js?v=33';
 import { CarAudio } from './audio.js?v=32';
 import { GameHUD } from './hud.js?v=29';
 import { FallbackCanvasRenderer } from './fallback2d.js';
@@ -165,13 +165,51 @@ function findNearestByType(types) {
   return best;
 }
 
-// [E] Sit / Lounge / Stand up
+function findNearestPet() {
+  if (!world.groundAnimals || !isOnFoot) return null;
+  let best = null;
+  let bestDist = Infinity;
+  for (const a of world.groundAnimals) {
+    const d = Math.hypot(player.pos.x - a.group.position.x, player.pos.z - a.group.position.z);
+    if (d < 2.8 && d < bestDist) {
+      bestDist = d;
+      best = a;
+    }
+  }
+  return best;
+}
+
+// [E] Pet Cat/Dog, Refill Pet Food Bowl, or Sit/Lounge/Stand up
 function handleSitInteract() {
   if (!gameStarted || !isOnFoot) return;
   if (player.sitState) {
     player.standUp();
     return;
   }
+
+  // 1. Pet nearby dog or cat!
+  const pet = findNearestPet();
+  if (pet) {
+    pet.happyTimer = 3.2;
+    pet.group.rotation.y = Math.atan2(player.pos.x - pet.group.position.x, player.pos.z - pet.group.position.z);
+    player.startPetting(pet.group.position, true);
+    const msg = pet.species === 'dog'
+      ? '🐶 Köpeği sevdin! Kuyruğunu sallayıp çok mutlu oldu! ❤️'
+      : '🐱 Kediyi sevdin! Mırlıyor... ❤️';
+    showActionToast(msg, 2.8);
+    return;
+  }
+
+  // 2. Refill nearby pet food bowl!
+  const bowl = findNearestByType(['pet_bowl']);
+  if (bowl) {
+    if (bowl.kibble) bowl.kibble.scale.set(1.15, 0.62, 1.15);
+    player.startPetting({ x: bowl.x, y: bowl.y, z: bowl.z }, false);
+    showActionToast('🥣 Kedi & köpek mama kabını taze mamayla doldurdun!', 2.6);
+    return;
+  }
+
+  // 3. Sit on lounger / sofa / bed
   const seat = findNearestByType(['lounger', 'sofa']);
   if (!seat) return;
   player.sitOn(seat);
@@ -837,6 +875,8 @@ function animate() {
       }
 
       if (interactPrompt) {
+        const pet = findNearestPet();
+        const bowl = findNearestByType(['pet_bowl']);
         const seat = findNearestByType(['lounger', 'sofa']);
         const table = findNearestByType(['fruit_table']);
         const distToCar = player.pos.distanceTo(car.pos);
@@ -847,7 +887,9 @@ function animate() {
           if (table) hints.push('[Q] Meyve Ye   •   [X] Kokteyl İç');
           hints.push(player.hasCigarette ? '[K] Sigaradan Çek' : '[K] Sigara Yak');
         } else {
-          if (seat) hints.push(seat.label);
+          if (pet) hints.push(pet.species === 'dog' ? '[E] Köpeği Sev 🐶' : '[E] Kediyi Sev 🐱');
+          else if (bowl) hints.push(bowl.label);
+          else if (seat) hints.push(seat.label);
           if (table) hints.push(table.label);
           if (distToCar < 6.5) hints.push('[F] Araca Bin');
           if (hints.length === 0) {

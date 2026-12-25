@@ -870,14 +870,34 @@ export function buildWorld(scene) {
   scene.add(createParkingLot(290, -145, 12, 34, rand)); // North Beach Parking!
   scene.add(createParkingLot(45, 22, 26, 12, rand));    // Palm Plaza Parking!
 
-  // === LIVING ANIMALS: BIRDS, DOGS & CATS ===
+  // === LIVING ANIMALS: SEAGULLS, PARROTS, BUDGIES, DOGS, CATS & PET FOOD BOWLS ===
   const birds = [];
-  for (let i = 0; i < 14; i++) {
-    const cx = 180 + rand() * 190;
+  // 10 Coastal Seagulls
+  for (let i = 0; i < 10; i++) {
+    const cx = 200 + rand() * 170;
     const cz = -180 + rand() * 360;
-    const b = createBird(cx, 13 + rand() * 16, cz, 14 + rand() * 24, rand() * Math.PI * 2);
+    const b = createBird(cx, 14 + rand() * 14, cz, 14 + rand() * 24, rand() * Math.PI * 2);
     scene.add(b.group);
     birds.push(b);
+  }
+  // 8 Colorful Tropical Macaw Parrots (flying low enough over beach, palms & villas to admire!)
+  const parrotSpots = [
+    [282, 138], [308, 120], [272, 65], [315, -10], [45, 45], [260, 155], [295, -80], [185, 115],
+  ];
+  for (let i = 0; i < parrotSpots.length; i++) {
+    const p = createParrot(parrotSpots[i][0], 5.5 + rand() * 5.0, parrotSpots[i][1], 9 + rand() * 12, rand() * Math.PI * 2, i);
+    scene.add(p.group);
+    birds.push(p);
+  }
+  // 10 Cute Budgies (Muhabbet Kuşu — green/yellow & sky-blue/white fluttering near villas, park & beach!)
+  const budgieSpots = [
+    [262, 135], [265, 142], [285, 125], [288, 118], [46, 48],
+    [50, 52], [258, 42], [306, 95], [282, 155], [192, 118],
+  ];
+  for (let i = 0; i < budgieSpots.length; i++) {
+    const bd = createBudgie(budgieSpots[i][0], 3.2 + rand() * 3.5, budgieSpots[i][1], 5 + rand() * 7, rand() * Math.PI * 2, i);
+    scene.add(bd.group);
+    birds.push(bd);
   }
 
   const groundAnimals = [];
@@ -898,6 +918,16 @@ export function buildWorld(scene) {
     const cat = createCat(catSpots[i][0], catSpots[i][1], i, rand);
     scene.add(cat.group);
     groundAnimals.push(cat);
+  }
+
+  // 10 Pet Food & Water Bowls scattered along sidewalks, villas, beach boardwalk & park!
+  const bowlSpots = [
+    [284.5, 134], [259.5, 130], [284.5, 152], [285.0, 74], [309.5, 116],
+    [44.0, 50], [259.5, 40], [284.5, -18], [194.5, 112], [257.5, -50],
+  ];
+  for (let i = 0; i < bowlSpots.length; i++) {
+    const bowl = createPetFoodBowl(bowlSpots[i][0], bowlSpots[i][1], i, interactables);
+    scene.add(bowl);
   }
 
   // Street lamps along major boulevards
@@ -1096,8 +1126,19 @@ export function buildWorld(scene) {
       b.wingR.rotation.z = -flap;
     }
 
-    // Animate Walking Dogs & Cats (patrol loop + leg stride + tail wag!)
+    // Animate Walking Dogs & Cats (patrol loop + happy bounce & fast tail wag when petted!)
     for (const a of groundAnimals) {
+      if (a.happyTimer > 0) {
+        a.happyTimer = Math.max(0, a.happyTimer - 0.016);
+        const bounce = Math.abs(Math.sin(time * 9.5)) * 0.16;
+        a.group.position.y = a.baseY + bounce;
+        a.legFL.rotation.x = 0.25;
+        a.legFR.rotation.x = 0.25;
+        a.legBL.rotation.x = -0.15;
+        a.legBR.rotation.x = -0.15;
+        a.tail.rotation.z = Math.sin(time * 24.0) * 0.72;
+        continue;
+      }
       const ang = time * a.speed + a.phase;
       const nx = a.cx + Math.sin(ang) * a.patrolLen;
       const nz = a.cz + Math.cos(ang * 0.5) * a.patrolWid;
@@ -1167,6 +1208,7 @@ export function buildWorld(scene) {
     roadCoords,
     mapBuildings,
     interactables,
+    groundAnimals,
     waterLevel: -0.18,
     setTimeOfDay,
     update,
@@ -2112,6 +2154,8 @@ function createDog(cx, cz, idx, rand) {
   const baseY = cx > WORLD_CONFIG.beachStartX ? 0.0 : 0.22;
   group.position.set(cx, baseY, cz);
   return {
+    species: 'dog',
+    happyTimer: 0,
     group, legFL, legFR, legBL, legBR, tail,
     cx, cz, baseY,
     patrolLen: 4.5 + rand() * 5.0,
@@ -2170,6 +2214,8 @@ function createCat(cx, cz, idx, rand) {
   const baseY = cx > WORLD_CONFIG.beachStartX ? 0.0 : 0.22;
   group.position.set(cx, baseY, cz);
   return {
+    species: 'cat',
+    happyTimer: 0,
     group, legFL, legFR, legBL, legBR, tail,
     cx, cz, baseY,
     patrolLen: 3.0 + rand() * 4.0,
@@ -2179,4 +2225,136 @@ function createCat(cx, cz, idx, rand) {
     legFreq: 7.5,
     tailFreq: 4.5,
   };
+}
+
+// === PET FOOD & WATER BOWLS (FOR CATS & DOGS!) ===
+function createPetFoodBowl(x, z, idx, interactables) {
+  const group = new THREE.Group();
+  const bowlColors = [0xe63946, 0x00a8e8, 0xff9f1c, 0x2ec4b6];
+  const bowlMat = new THREE.MeshStandardMaterial({ color: bowlColors[idx % bowlColors.length], roughness: 0.4 });
+  const kibbleMat = new THREE.MeshStandardMaterial({ color: 0x6b4226, roughness: 0.9 });
+  const waterBowlMat = new THREE.MeshStandardMaterial({ color: 0x2684ff, roughness: 0.35 });
+  const waterMat = new THREE.MeshStandardMaterial({ color: 0x7ae2ff, roughness: 0.1, metalness: 0.2 });
+
+  // Food bowl with kibble mound
+  const fBowl = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 0.11, 10), bowlMat);
+  fBowl.position.set(-0.26, 0.055, 0);
+  group.add(fBowl);
+  const kibble = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.5), kibbleMat);
+  kibble.scale.set(1, 0.45, 1);
+  kibble.position.set(-0.26, 0.09, 0);
+  group.add(kibble);
+
+  // Water bowl beside it
+  const wBowl = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.25, 0.11, 10), waterBowlMat);
+  wBowl.position.set(0.26, 0.055, 0);
+  group.add(wBowl);
+  const water = new THREE.Mesh(new THREE.CircleGeometry(0.18, 10), waterMat);
+  water.rotation.x = -Math.PI / 2;
+  water.position.set(0.26, 0.105, 0);
+  group.add(water);
+
+  const baseY = x > WORLD_CONFIG.beachStartX ? 0.0 : 0.22;
+  group.position.set(x, baseY, z);
+
+  if (interactables) {
+    interactables.push({
+      type: 'pet_bowl',
+      x,
+      y: baseY + 0.1,
+      z,
+      radius: 2.2,
+      kibble,
+      label: '[E] Mama Kabını Doldur 🥣',
+    });
+  }
+  return group;
+}
+
+// === COLORFUL TROPICAL MACAW PARROT (PAPAĞAN) ===
+function createParrot(cx, baseY, cz, radius, phase, idx) {
+  const group = new THREE.Group();
+  const palettes = [
+    { body: 0xe62020, wing: 0x1a75ff, accent: 0xffd000 }, // Scarlet Macaw (Red / Blue / Yellow)
+    { body: 0x00a8e8, wing: 0xffc300, accent: 0x2ec4b6 }, // Blue & Gold Macaw
+    { body: 0x2ec44d, wing: 0xe63946, accent: 0xffd000 }, // Emerald Green Parrot
+  ];
+  const pal = palettes[idx % palettes.length];
+  const bodyMat = new THREE.MeshStandardMaterial({ color: pal.body, roughness: 0.6 });
+  const wingMat = new THREE.MeshStandardMaterial({ color: pal.wing, roughness: 0.55 });
+  const accMat = new THREE.MeshStandardMaterial({ color: pal.accent, roughness: 0.55 });
+  const beakMat = new THREE.MeshStandardMaterial({ color: 0x1c1e24, roughness: 0.4 });
+
+  // Torso & Head
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.28, 4, 8), bodyMat);
+  body.rotation.x = Math.PI / 2;
+  group.add(body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.105, 8, 8), bodyMat);
+  head.position.set(0, 0.04, 0.22);
+  group.add(head);
+  // Hooked parrot beak
+  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.13, 5), beakMat);
+  beak.rotation.x = Math.PI * 0.62;
+  beak.position.set(0, 0.01, 0.34);
+  group.add(beak);
+  // Long colorful parrot tail!
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.025, 0.55), wingMat);
+  tail.position.set(0, -0.02, -0.44);
+  group.add(tail);
+
+  // Two-tone flapping wings
+  const mkWing = (side) => {
+    const wg = new THREE.Group();
+    const inner = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.03, 0.22), accMat);
+    inner.position.x = side * 0.18;
+    wg.add(inner);
+    const outer = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.028, 0.19), wingMat);
+    outer.position.x = side * 0.50;
+    wg.add(outer);
+    return wg;
+  };
+  const wingL = mkWing(1);
+  const wingR = mkWing(-1);
+  group.add(wingL, wingR);
+
+  group.position.set(cx, baseY, cz);
+  return { group, wingL, wingR, cx, baseY, cz, radius, phase, speed: 0.34 + (idx % 3) * 0.07 };
+}
+
+// === CUTE BUDGIE (MUHABBET KUŞU) ===
+function createBudgie(cx, baseY, cz, radius, phase, idx) {
+  const group = new THREE.Group();
+  const isGreen = idx % 2 === 0;
+  const bodyMat = new THREE.MeshStandardMaterial({ color: isGreen ? 0x45d63c : 0x3ec8ff, roughness: 0.65 });
+  const headMat = new THREE.MeshStandardMaterial({ color: isGreen ? 0xffe64d : 0xf4f7fb, roughness: 0.65 });
+  const wingMat = new THREE.MeshStandardMaterial({ color: isGreen ? 0x2a8f28 : 0x1e6bb8, roughness: 0.65 });
+  const beakMat = new THREE.MeshStandardMaterial({ color: 0xffa834, roughness: 0.5 });
+
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 8), bodyMat);
+  body.scale.set(0.85, 0.85, 1.45);
+  group.add(body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.068, 8, 8), headMat);
+  head.position.set(0, 0.03, 0.13);
+  group.add(head);
+  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.024, 0.06, 5), beakMat);
+  beak.rotation.x = Math.PI / 2;
+  beak.position.set(0, 0.02, 0.20);
+  group.add(beak);
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.016, 0.24), wingMat);
+  tail.position.set(0, -0.01, -0.22);
+  group.add(tail);
+
+  const wGeoL = new THREE.BoxGeometry(0.26, 0.02, 0.12);
+  wGeoL.translate(0.13, 0, 0);
+  const wingL = new THREE.Group();
+  wingL.add(new THREE.Mesh(wGeoL, wingMat));
+
+  const wGeoR = new THREE.BoxGeometry(0.26, 0.02, 0.12);
+  wGeoR.translate(-0.13, 0, 0);
+  const wingR = new THREE.Group();
+  wingR.add(new THREE.Mesh(wGeoR, wingMat));
+  group.add(wingL, wingR);
+
+  group.position.set(cx, baseY, cz);
+  return { group, wingL, wingR, cx, baseY, cz, radius, phase, speed: 0.52 + (idx % 4) * 0.08 };
 }
