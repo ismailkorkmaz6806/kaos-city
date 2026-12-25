@@ -793,9 +793,10 @@ export class PlayerCar {
   loadBlenderModel() {
     const loader = new GLTFLoader();
     loader.load(
-      './models/vice_supercar.glb',
+      './models/vice_supercar.glb?v=2',
       (gltf) => {
         const model = gltf.scene;
+        const foundWheels = [];
         const glbWheels = [];
         const glbFrontPivots = [];
 
@@ -825,19 +826,24 @@ export class PlayerCar {
             }
           }
           if (child.name === 'Wheel_FL' || child.name === 'Wheel_FR' || child.name === 'Wheel_RL' || child.name === 'Wheel_RR') {
-            // Wrap wheel in a steer pivot if front wheel
-            if (child.name === 'Wheel_FL' || child.name === 'Wheel_FR') {
-              const steerPivot = new THREE.Group();
-              steerPivot.position.copy(child.position);
-              child.position.set(0, 0, 0);
-              const parent = child.parent;
-              parent.add(steerPivot);
-              steerPivot.add(child);
-              glbFrontPivots.push(steerPivot);
-            }
-            glbWheels.push(child);
+            foundWheels.push(child);
           }
         });
+
+        // Wrap front wheels in steer pivots AFTER traverse finishes (never mutate children during traverse!)
+        for (const w of foundWheels) {
+          if (w.name === 'Wheel_FL' || w.name === 'Wheel_FR') {
+            const steerPivot = new THREE.Group();
+            steerPivot.name = `${w.name}_SteerPivot`;
+            steerPivot.position.copy(w.position);
+            w.position.set(0, 0, 0);
+            const parent = w.parent;
+            parent.add(steerPivot);
+            steerPivot.add(w);
+            glbFrontPivots.push(steerPivot);
+          }
+          glbWheels.push(w);
+        }
 
         // Hide procedural fallback geometry and use the Blender supercar!
         this.proceduralBodyGroup.visible = false;
@@ -847,7 +853,7 @@ export class PlayerCar {
         this.bodyGroup.add(model);
         if (glbWheels.length > 0) this.wheels = glbWheels;
         if (glbFrontPivots.length > 0) this.frontWheelPivots = glbFrontPivots;
-        console.log('Blender Dodge Challenger (.glb) yüklendi!');
+        console.log(`Blender Dodge Challenger (.glb?v=2) yüklendi! (${glbWheels.length} teker, ${glbFrontPivots.length} ön yönlendirme)`);
       },
       undefined,
       (err) => {
