@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { buildWorld } from './world.js?v=28';
+import { buildWorld } from './world.js?v=29';
 import { PlayerCar } from './car.js?v=26';
 import { createTrafficSystem } from './traffic.js?v=28';
-import { PlayerCharacter } from './player.js?v=28';
+import { PlayerCharacter } from './player.js?v=29';
 import { CarAudio } from './audio.js';
-import { GameHUD } from './hud.js';
+import { GameHUD } from './hud.js?v=29';
 import { FallbackCanvasRenderer } from './fallback2d.js';
 
 // Renderer & Scene (tries WebGL 3D first, falls back cleanly to 2.5D Canvas if GPU/WebGL is disabled)
@@ -137,8 +137,62 @@ const traffic = createTrafficSystem(scene, world.roadCoords, 16);
 const audio = new CarAudio();
 const hud = new GameHUD();
 const interactPrompt = document.getElementById('interact-prompt');
+const actionToast = document.getElementById('action-toast');
+let actionToastTimer = 0;
 let isOnFoot = false;
 let footCamYaw = car.heading;
+
+function showActionToast(msg, duration = 2.6) {
+  if (!actionToast) return;
+  actionToast.textContent = msg;
+  actionToast.classList.remove('hidden');
+  actionToastTimer = duration;
+}
+
+function findNearestInteractable() {
+  if (!world.interactables || !isOnFoot) return null;
+  let best = null;
+  let bestDist = Infinity;
+  for (const item of world.interactables) {
+    const d = Math.hypot(player.pos.x - item.x, player.pos.z - item.z);
+    if (d < (item.radius || 2.3) && d < bestDist) {
+      bestDist = d;
+      best = item;
+    }
+  }
+  return best;
+}
+
+function handleInteract() {
+  if (!gameStarted || !isOnFoot) return;
+  if (player.sitState) {
+    player.standUp();
+    return;
+  }
+  const item = findNearestInteractable();
+  if (!item) return;
+
+  if (item.type === 'lounger' || item.type === 'sofa') {
+    player.sitOn(item);
+    const msg = item.type === 'sofa'
+      ? 'Koltuğa oturdun! (Kalkmak için [E] veya WASD)'
+      : 'Keyif zamanı! (Kalkmak için [E] veya WASD)';
+    showActionToast(msg, 2.8);
+  } else if (item.type === 'fruit_table') {
+    if (item.eatenCount < item.fruits.length) {
+      item.fruits[item.eatenCount].visible = false;
+      item.eatenCount += 1;
+      if (item.eatenCount >= item.fruits.length) {
+        item.respawnAt = clock.elapsedTime + 12.0;
+      }
+      player.startEating();
+      car.health = Math.min(100, car.health + 20);
+      showActionToast('🍉 Tropikal Meyve & Kokteyl yedin! (+20 CAN)', 2.6);
+    } else {
+      showActionToast('Tabak boşaldı! Yeni meyveler birazdan geliyor...', 2.0);
+    }
+  }
+}
 
 // Input State
 const input = {
@@ -390,6 +444,9 @@ window.addEventListener('keydown', (e) => {
     case 'KeyF':
       toggleOnFoot();
       break;
+    case 'KeyE':
+      handleInteract();
+      break;
     case 'KeyH':
       hud.toggleControlsHint();
       break;
@@ -503,14 +560,25 @@ function updateCamera(dt, elapsed) {
   }
 
   if (isOnFoot) {
-    // GTA-style 3rd-person on-foot & swimming follow camera (drag mouse to orbit 360°, scroll to zoom)
+    // Detect if player is inside an enterable house so camera stays comfortably below ceiling!
+    let insideHouse = false;
+    for (const b of world.mapBuildings) {
+      if (b.isEnterable && Math.abs(player.pos.x - b.x) < b.w * 0.52 && Math.abs(player.pos.z - b.z) < b.d * 0.52) {
+        insideHouse = true;
+        break;
+      }
+    }
+
+    // GTA-style 3rd-person on-foot, indoor & swimming follow camera
     const viewAngle = footCamYaw + mouseLookYaw;
     const fwdX = Math.sin(viewAngle);
     const fwdZ = Math.cos(viewAngle);
-    const dist = Math.max(2.6, 4.8 + camZoomOffset);
-    const height = Math.max(0.8, 2.25 + mouseLookPitch * 3.0);
+    const baseDist = insideHouse ? 3.1 : 4.8;
+    const dist = Math.max(2.2, baseDist + camZoomOffset * (insideHouse ? 0.4 : 1.0));
+    const maxH = insideHouse ? 3.2 : 8.0;
+    const height = THREE.MathUtils.clamp((insideHouse ? 1.75 : 2.25) + mouseLookPitch * 2.8, 0.8, maxH);
 
-    camera.fov += (62 - camera.fov) * Math.min(1, 6 * dt);
+    camera.fov += ((insideHouse ? 68 : 62) - camera.fov) * Math.min(1, 6 * dt);
     camera.updateProjectionMatrix();
 
     const desiredPos = new THREE.Vector3(
@@ -521,7 +589,9 @@ function updateCamera(dt, elapsed) {
     camPos.lerp(desiredPos, Math.min(1, 11 * dt));
     camera.position.copy(camPos);
 
-    const lookY = player.isSwimming ? player.pos.y + 0.55 : player.pos.y + 1.38;
+    const lookY = player.isSwimming
+      ? player.pos.y + 0.35
+      : (player.sitState ? player.pos.y + 0.85 : player.pos.y + 1.38);
     const desiredTarget = new THREE.Vector3(
       player.pos.x + fwdX * 1.4,
       lookY,
@@ -668,13 +738,28 @@ function animate() {
         lastStuntAward: 0,
       }, world, traffic.cars);
 
+      if (actionToastTimer > 0) {
+        actionToastTimer -= dt;
+        if (actionToastTimer <= 0 && actionToast) actionToast.classList.add('hidden');
+      }
+
       if (interactPrompt) {
+        const nearest = findNearestInteractable();
         const distToCar = player.pos.distanceTo(car.pos);
-        if (distToCar < 6.5) {
+        if (player.sitState) {
+          interactPrompt.textContent = '[E] veya [WASD] Kalk';
+          interactPrompt.classList.remove('hidden');
+        } else if (nearest) {
+          interactPrompt.textContent = nearest.label;
+          interactPrompt.classList.remove('hidden');
+        } else if (distToCar < 6.5) {
           interactPrompt.textContent = '[F] Araca Bin';
           interactPrompt.classList.remove('hidden');
         } else if (player.isSwimming) {
           interactPrompt.textContent = 'YÜZÜYORSUN — Kumsala çıkıp [F] ile araca binebilirsin';
+          interactPrompt.classList.remove('hidden');
+        } else if (player.isWading) {
+          interactPrompt.textContent = 'SIĞ SUDA YÜRÜYORSUN — İlerledikçe otomatik yüzmeye geçer';
           interactPrompt.classList.remove('hidden');
         } else {
           interactPrompt.classList.add('hidden');

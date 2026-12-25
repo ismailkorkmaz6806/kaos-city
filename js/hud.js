@@ -123,9 +123,9 @@ export class GameHUD {
       ctx.fillRect(-span / 2, rz - rw / 2, span, rw);
     }
 
-    // Buildings
+    // Buildings (Enterable furnished villas highlighted in bright teal-green!)
     for (const b of world.mapBuildings) {
-      ctx.fillStyle = b.isOceanDrive ? '#6e3b68' : b.isDowntown ? '#2a344d' : '#2c2f42';
+      ctx.fillStyle = b.isEnterable ? '#2ee6a6' : (b.isOceanDrive ? '#6e3b68' : b.isDowntown ? '#2a344d' : '#2c2f42');
       ctx.fillRect(b.x - b.w / 2, b.z - b.d / 2, b.w, b.d);
     }
 

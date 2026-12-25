@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LEONIDA DRIVE — GTA 6 Tarzı 3D Araba Sürme</title>
-  <link rel="stylesheet" href="style.css?v=28" />
+  <link rel="stylesheet" href="style.css?v=29" />
   <script type="importmap">
     {
       "imports": {
@@ -136,6 +136,7 @@
       <div class="controls-list">
         <div><b>WASD / Oklar</b> Sürüş / Yürü / Yüz</div>
         <div><b>F</b> Araçtan İn / Bin (Yürü &amp; Yüz)</div>
+        <div><b>E</b> Otur / Meyve Ye / Etkileşim</div>
         <div><b>SPACE</b> Drift / Zıpla</div>
         <div><b>SHIFT</b> Nitro Boost</div>
         <div><b>C / 1-6</b> Kamera (<span id="cam-mode-label">1: GTA Takip</span>)</div>
@@ -191,6 +192,7 @@
     </div>
 
     <!-- Bottom Center: On-Foot / Car Interact Prompt & Quick Camera Switcher Bar -->
+    <div id="action-toast" class="hidden"></div>
     <div id="interact-prompt" class="hidden">[F] Araca Bin</div>
     <div id="cam-bar">
       <button class="cam-pill active" data-cam="0">1 Takip</button>
@@ -222,6 +224,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/main.js?v=28"></script>
+  <script type="module" src="js/main.js?v=29"></script>
 </body>
 </html>

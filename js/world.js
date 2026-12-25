@@ -512,6 +512,27 @@ export function buildWorld(scene) {
   beach.receiveShadow = true;
   scene.add(beach);
 
+  // Sloped Underwater Sandy Seabed (visible through shallow turquoise water for wading!)
+  const seabedGeo = new THREE.PlaneGeometry(46, 820);
+  const seabedMat = new THREE.MeshStandardMaterial({ color: 0xb99a6b, roughness: 0.95 });
+  const seabed = new THREE.Mesh(seabedGeo, seabedMat);
+  seabed.rotation.x = -Math.PI / 2;
+  seabed.rotation.y = 0;
+  seabed.rotation.z = 0;
+  // Tilt seabed gently downward toward East (+X) so shallows smoothly deepen
+  seabed.rotation.order = 'YXZ';
+  seabed.rotation.set(-Math.PI / 2, 0, 0);
+  const sbPos = seabedGeo.attributes.position;
+  for (let i = 0; i < sbPos.count; i++) {
+    const lx = sbPos.getX(i); // -23 (west, shore) .. +23 (east, deep)
+    const t = (lx + 23) / 46; // 0..1
+    sbPos.setZ(i, -t * 3.4); // becomes world -Y after -PI/2 X rotation
+  }
+  seabedGeo.computeVertexNormals();
+  seabed.position.set(oceanStartX + 20, -0.04, 0);
+  seabed.receiveShadow = true;
+  scene.add(seabed);
+
   // Animated White Shoreline Surf Foam Strip
   const foamGeo = new THREE.PlaneGeometry(6.5, 820);
   const foamMat = new THREE.MeshBasicMaterial({
@@ -522,22 +543,24 @@ export function buildWorld(scene) {
   });
   const shoreFoam = new THREE.Mesh(foamGeo, foamMat);
   shoreFoam.rotation.x = -Math.PI / 2;
-  shoreFoam.position.set(oceanStartX + 1.5, 0.03, 0);
+  shoreFoam.position.set(oceanStartX + 1.5, -0.15, 0);
   scene.add(shoreFoam);
 
-  // Realistic Animated Tropical Ocean Water
+  // Realistic Animated Tropical Ocean Water (semi-transparent in shallows!)
   const oceanTex = createOceanTexture();
   const oceanGeo = new THREE.PlaneGeometry(720, 1200, 16, 16);
   const oceanMat = new THREE.MeshStandardMaterial({
     map: oceanTex,
-    roughness: 0.18,
-    metalness: 0.42,
+    roughness: 0.16,
+    metalness: 0.35,
     emissive: 0x062540,
-    emissiveIntensity: 0.45,
+    emissiveIntensity: 0.42,
+    transparent: true,
+    opacity: 0.84,
   });
   const ocean = new THREE.Mesh(oceanGeo, oceanMat);
   ocean.rotation.x = -Math.PI / 2;
-  ocean.position.set(oceanStartX + 356, -0.22, 0);
+  ocean.position.set(oceanStartX + 356, -0.18, 0);
   scene.add(ocean);
 
   // Road network
@@ -636,7 +659,8 @@ export function buildWorld(scene) {
     return m;
   });
 
-  // Populate city blocks between roads with raised curbs, houses, Art Deco hotels, and skyscrapers
+  // Populate city blocks between roads with raised curbs, enterable furnished houses, Art Deco hotels, and skyscrapers
+  const interactables = [];
   const curbSize = step - roadWidth - 1.4;
   const curbGeo = new THREE.BoxGeometry(curbSize, 0.22, curbSize);
   const hipRoofGeo = new THREE.ConeGeometry(0.72, 1.0, 4);
@@ -686,6 +710,17 @@ export function buildWorld(scene) {
           const bz = centerZ + (sz - 0.5) * (usable / subCount);
           const w = subSize * (0.76 + rand() * 0.20);
           const d = subSize * (0.76 + rand() * 0.20);
+
+          // Make beachfront villas on Ocean Drive near spawn (gz === 1 or 0, sx === 1) + residential street-facing houses ENTERABLE with full 3D furniture!
+          const isEnterableBeachVilla = isOceanDrive && sx === 1 && (gz === 1 || gz === 0 || gz === -1) && sz === 1;
+          const isEnterableSuburbVilla = isResidential && sx === 1 && sz === 0;
+          if (isEnterableBeachVilla || isEnterableSuburbVilla) {
+            const doorSide = isEnterableBeachVilla ? 'east' : 'south';
+            const villa = createEnterableHouse(bx, bz, Math.max(15, w), Math.max(15, d), doorSide, rand, colliders, interactables);
+            scene.add(villa);
+            mapBuildings.push({ x: bx, z: bz, w: Math.max(15, w), d: Math.max(15, d), isOceanDrive, isDowntown: false, isEnterable: true });
+            continue;
+          }
 
           let h;
           let bMat;
@@ -781,13 +816,13 @@ export function buildWorld(scene) {
     }
   }
 
-  // 3D Beach Resort Sets: 3D Striped Umbrellas + Loungers + Sunbathing NPCs + Cocktail/Fruit Side Tables!
+  // 3D Beach Resort Sets: 3D Striped Umbrellas + Interactive Loungers + Sunbathing NPCs + Interactive Cocktail/Fruit Side Tables!
   const umbrellaColors = [0xff4791, 0x00c8e8, 0xffbe3b, 0x9b5de5, 0xff6240];
   const swimNPCs = [];
   for (let z = -230; z <= 230; z += 38) {
     const bx = 328 + (rand() - 0.5) * 14;
     const colHex = umbrellaColors[Math.floor(rand() * umbrellaColors.length)];
-    const resortSet = createBeachResortSet(bx, z, colHex, rand);
+    const resortSet = createBeachResortSet(bx, z, colHex, rand, interactables);
     scene.add(resortSet);
   }
 
@@ -967,14 +1002,43 @@ export function buildWorld(scene) {
     // Animate swimming/floating NPCs in the ocean
     for (const s of swimNPCs) {
       const t = time * 1.7 + s.phase;
-      s.group.position.y = -0.22 + Math.sin(t) * 0.11;
+      s.group.position.y = -0.18 + Math.sin(t) * 0.10;
       s.group.position.z = s.baseZ + Math.sin(time * 0.35 + s.phase) * 2.4;
       s.armL.rotation.x = -1.2 + Math.sin(t * 1.4) * 0.65;
       s.armR.rotation.x = -1.2 - Math.sin(t * 1.4) * 0.65;
     }
+
+    // Respawn eaten fruit platters after 12 seconds
+    for (const it of interactables) {
+      if (it.type === 'fruit_table' && it.respawnAt > 0 && time >= it.respawnAt) {
+        it.eatenCount = 0;
+        it.respawnAt = 0;
+        if (it.fruits) it.fruits.forEach((f) => (f.visible = true));
+      }
+    }
+  }
+
+  function getGroundHeight(x, z) {
+    // Sloped sandy ocean floor for realistic shallow wading -> deep swimming!
+    if (x > oceanStartX - 2) {
+      const distInWater = Math.max(0, x - (oceanStartX - 2));
+      return -Math.min(3.6, distInWater * 0.088);
+    }
+    if (x > beachStartX) return 0.0;
+    // Check if inside a raised city block (curb/house floor) vs road
+    const halfRoad = roadWidth / 2 + 0.7;
+    const modX = Math.abs(((x % step) + step * 1.5) % step - step / 2);
+    const modZ = Math.abs(((z % step) + step * 1.5) % step - step / 2);
+    const onRoadX = Math.abs(Math.round(x / step) * step - x) < halfRoad;
+    const onRoadZ = Math.abs(Math.round(z / step) * step - z) < halfRoad;
+    if (!onRoadX && !onRoadZ && x > -gridHalf * step && x < gridHalf * step && z > -gridHalf * step && z < gridHalf * step) {
+      return 0.24;
+    }
+    return 0.04;
   }
 
   function getDistrict(x, z) {
+    if (x > oceanStartX + 1) return { name: 'ATLANTIC OCEAN', sub: 'VICE COAST WATERS' };
     if (x > 295) return { name: 'VICE BEACH', sub: 'ATLANTIC COAST' };
     if (x > 220) return { name: 'OCEAN DRIVE', sub: 'ART DECO STRIP' };
     if (x < -80 && Math.abs(z) < 150) return { name: 'DOWNTOWN LEONIDA', sub: 'FINANCIAL DISTRICT' };
@@ -988,8 +1052,11 @@ export function buildWorld(scene) {
     ramps,
     roadCoords,
     mapBuildings,
+    interactables,
+    waterLevel: -0.18,
     setTimeOfDay,
     update,
+    getGroundHeight,
     getDistrict,
   };
 }
@@ -1126,7 +1193,7 @@ function createStripedUmbrellaTexture(colorHex) {
   return tex;
 }
 
-function createBeachResortSet(x, z, colorHex, rand) {
+function createBeachResortSet(x, z, colorHex, rand, interactables) {
   const A = getBeachAssets();
   const group = new THREE.Group();
 
@@ -1156,7 +1223,7 @@ function createBeachResortSet(x, z, colorHex, rand) {
   umb.rotation.z = -0.10;
   group.add(umb);
 
-  // 2. Two 3D Beach Loungers (Şezlong) flanking the umbrella facing the ocean!
+  // 2. Two 3D Beach Loungers (Şezlong): side=1 has Sunbathing NPC, side=-1 is ALWAYS FREE for the player to sit/lounge!
   const towelMat = A.swimColors[Math.floor(rand() * A.swimColors.length)];
   for (const side of [-1, 1]) {
     const lg = new THREE.Group();
@@ -1189,8 +1256,8 @@ function createBeachResortSet(x, z, colorHex, rand) {
       }
     }
 
-    // Put a Sunbathing NPC on the loungers!
-    if (side === 1 || rand() > 0.35) {
+    if (side === 1) {
+      // Sunbathing NPC on the right lounger
       const skin = A.skinTones[Math.floor(rand() * A.skinTones.length)];
       const swim = A.swimColors[Math.floor(rand() * A.swimColors.length)];
       const npc = new THREE.Group();
@@ -1208,14 +1275,12 @@ function createBeachResortSet(x, z, colorHex, rand) {
       shades.position.set(0, 0.94, -0.49);
       npc.add(shades);
 
-      // Legs stretched along the lounger
       for (const lx of [-0.10, 0.10]) {
         const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.048, 0.82, 6), skin);
         leg.rotation.x = Math.PI / 2;
         leg.position.set(lx, 0.52, 0.42);
         npc.add(leg);
       }
-      // Relaxed arms
       for (const ax of [-0.24, 0.24]) {
         const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.48, 6), skin);
         arm.rotation.x = 1.25;
@@ -1223,6 +1288,17 @@ function createBeachResortSet(x, z, colorHex, rand) {
         npc.add(arm);
       }
       lg.add(npc);
+    } else if (interactables) {
+      // Register the free lounger as interactive!
+      interactables.push({
+        type: 'lounger',
+        x: x + 0.35,
+        y: 0.48,
+        z: z + side * 1.45,
+        heading: Math.PI / 2,
+        radius: 2.3,
+        label: '[E] Şezlonga Otur / Uzan',
+      });
     }
 
     lg.position.set(0.35, 0, side * 1.45);
@@ -1230,7 +1306,7 @@ function createBeachResortSet(x, z, colorHex, rand) {
     group.add(lg);
   }
 
-  // 3. Small Cocktail & Fruit Side Table between the two loungers!
+  // 3. Small Cocktail & Fruit Side Table between the two loungers (interactive: eat fruit & drink cocktail!)
   const tbl = new THREE.Group();
   const tLeg = new THREE.Mesh(A.tableLegGeo, A.woodMat);
   tLeg.position.y = 0.28;
@@ -1267,6 +1343,20 @@ function createBeachResortSet(x, z, colorHex, rand) {
 
   tbl.position.set(0.85, 0, 0);
   group.add(tbl);
+
+  if (interactables) {
+    interactables.push({
+      type: 'fruit_table',
+      x: x + 0.85,
+      y: 0.65,
+      z,
+      radius: 2.2,
+      fruits: [f1, f2, f3],
+      eatenCount: 0,
+      respawnAt: 0,
+      label: '[E] Meyve Ye & Kokteyl İç',
+    });
+  }
 
   group.position.set(x, 0, z);
   return group;
@@ -1308,7 +1398,304 @@ function createOceanSwimmerNPC(x, z, idx, rand) {
     group.add(ring);
   }
 
-  group.position.set(x, -0.22, z);
+  group.position.set(x, -0.18, z);
   group.rotation.y = rand() * Math.PI * 2;
   return { group, armL, armR, baseZ: z, phase: rand() * Math.PI * 2 };
+}
+
+// Shared Materials & Furniture Builder for Walk-In Furnished Miami Villas (60 FPS!)
+let sharedHouseMats = null;
+function getHouseMats() {
+  if (sharedHouseMats) return sharedHouseMats;
+  sharedHouseMats = {
+    extWall: new THREE.MeshStandardMaterial({ color: 0xf4e4cf, roughness: 0.82 }),
+    intWall: new THREE.MeshStandardMaterial({ color: 0xfaf5ee, roughness: 0.88 }),
+    floor: new THREE.MeshStandardMaterial({ color: 0x9c7248, roughness: 0.72 }),
+    rug: new THREE.MeshStandardMaterial({ color: 0x2b6e80, roughness: 0.92 }),
+    ceiling: new THREE.MeshStandardMaterial({ color: 0xf2f0eb, roughness: 0.9 }),
+    roof: new THREE.MeshStandardMaterial({ color: 0xa44a32, roughness: 0.82 }),
+    door: new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.65 }),
+    doormat: new THREE.MeshStandardMaterial({ color: 0x3a2a1d, roughness: 0.95 }),
+    porchLight: new THREE.MeshStandardMaterial({ color: 0xffe4a0, emissive: 0xffc864, emissiveIntensity: 2.2 }),
+    ceilingLight: new THREE.MeshStandardMaterial({ color: 0xfff8e6, emissive: 0xffecc0, emissiveIntensity: 1.6 }),
+    sofa: new THREE.MeshStandardMaterial({ color: 0x3b485e, roughness: 0.85 }),
+    pillow: new THREE.MeshStandardMaterial({ color: 0xff6b9d, roughness: 0.8 }),
+    woodDark: new THREE.MeshStandardMaterial({ color: 0x4a3222, roughness: 0.68 }),
+    tvFrame: new THREE.MeshStandardMaterial({ color: 0x16181e, roughness: 0.35, metalness: 0.4 }),
+    tvScreen: new THREE.MeshStandardMaterial({ color: 0x226688, emissive: 0x1c7ea8, emissiveIntensity: 0.9, roughness: 0.15 }),
+    counter: new THREE.MeshStandardMaterial({ color: 0xe6e8ec, roughness: 0.45 }),
+    fridge: new THREE.MeshStandardMaterial({ color: 0xd0d6df, roughness: 0.3, metalness: 0.5 }),
+    bedSheet: new THREE.MeshStandardMaterial({ color: 0xeaf2f8, roughness: 0.85 }),
+    blanket: new THREE.MeshStandardMaterial({ color: 0x2496a8, roughness: 0.88 }),
+    plantPot: new THREE.MeshStandardMaterial({ color: 0xb8623d, roughness: 0.85 }),
+    plantLeaf: new THREE.MeshStandardMaterial({ color: 0x2d7a42, roughness: 0.72 }),
+    artFrame: new THREE.MeshStandardMaterial({ color: 0xd9a84e, roughness: 0.4, metalness: 0.5 }),
+    artCanvas: new THREE.MeshStandardMaterial({ color: 0xff5e94, emissive: 0x441028, emissiveIntensity: 0.35 }),
+  };
+  return sharedHouseMats;
+}
+
+function createEnterableHouse(bx, bz, w, d, doorSide, rand, colliders, interactables) {
+  const M = getHouseMats();
+  const A = getBeachAssets();
+  const group = new THREE.Group();
+  const h = 4.8;
+  const t = 0.45; // wall thickness
+  const doorW = 2.8;
+  const doorH = 2.9;
+  const baseY = 0.24;
+
+  // Floor & Ceiling
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(w, 0.14, d), M.floor);
+  floor.position.set(0, 0.07, 0);
+  floor.receiveShadow = true;
+  group.add(floor);
+
+  const ceiling = new THREE.Mesh(new THREE.BoxGeometry(w, 0.18, d), M.ceiling);
+  ceiling.position.set(0, h, 0);
+  group.add(ceiling);
+
+  // Glowing ceiling panels so interior is bright & cozy!
+  for (const lx of [-w * 0.22, w * 0.22]) {
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.06, 1.4), M.ceilingLight);
+    panel.position.set(lx, h - 0.1, 0);
+    group.add(panel);
+  }
+
+  // Pitched 3D Terracotta Hip Roof
+  const roofH = 3.2;
+  const roofGeo = new THREE.ConeGeometry(0.72, 1.0, 4);
+  roofGeo.rotateY(Math.PI / 4);
+  const roof = new THREE.Mesh(roofGeo, M.roof);
+  roof.scale.set(w * 1.12, roofH, d * 1.12);
+  roof.position.set(0, h + roofH / 2, 0);
+  group.add(roof);
+
+  // Helper to add a wall mesh + matching world-space collider
+  const addWall = (lx, ly, lz, sx, sy, sz, addCol = true) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), M.extWall);
+    mesh.position.set(lx, ly, lz);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    if (addCol) {
+      // Transform local AABB to world AABB (handles 0 or -PI/2 rotation cleanly)
+      const rot = doorSide === 'south' ? -Math.PI / 2 : 0;
+      const cos = Math.cos(rot);
+      const sin = Math.sin(rot);
+      const wx = bx + lx * cos + lz * sin;
+      const wz = bz - lx * sin + lz * cos;
+      const wsx = Math.abs(sx * cos) + Math.abs(sz * sin);
+      const wsz = Math.abs(sx * sin) + Math.abs(sz * cos);
+      colliders.push({
+        minX: wx - wsx / 2,
+        maxX: wx + wsx / 2,
+        minZ: wz - wsz / 2,
+        maxZ: wz + wsz / 2,
+        type: 'house_wall',
+      });
+    }
+  };
+
+  // Build 4 walls in local coordinates where FRONT DOOR is always on +X ('east'); rotate group for 'south'!
+  const rotY = doorSide === 'south' ? -Math.PI / 2 : 0;
+  group.rotation.y = rotY;
+
+  // Back wall (-X), Left wall (-Z), Right wall (+Z)
+  addWall(-w / 2 + t / 2, h / 2, 0, t, h, d);
+  addWall(0, h / 2, -d / 2 + t / 2, w, h, t);
+  addWall(0, h / 2, d / 2 - t / 2, w, h, t);
+
+  // Front wall (+X) split around the OPEN DOORWAY!
+  const sideSeg = (d - doorW) / 2;
+  addWall(w / 2 - t / 2, h / 2, -(doorW / 2 + sideSeg / 2), t, h, sideSeg);
+  addWall(w / 2 - t / 2, h / 2, (doorW / 2 + sideSeg / 2), t, h, sideSeg);
+  // Header above door (no collider so player walks under)
+  addWall(w / 2 - t / 2, doorH + (h - doorH) / 2, 0, t, h - doorH, doorW, false);
+
+  // Open Door Leaf swung inward + Doormat + Glowing Porch Entrance Lamp (easy to spot from street!)
+  const doorLeaf = new THREE.Mesh(new THREE.BoxGeometry(0.08, doorH - 0.06, doorW * 0.48), M.door);
+  doorLeaf.position.set(w / 2 - 0.85, doorH / 2, -doorW / 2 + 0.12);
+  doorLeaf.rotation.y = Math.PI * 0.42;
+  group.add(doorLeaf);
+
+  const doormat = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.03, 1.8), M.doormat);
+  doormat.position.set(w / 2 + 0.65, 0.03, 0);
+  group.add(doormat);
+
+  const porchLamp = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.25, 1.4), M.porchLight);
+  porchLamp.position.set(w / 2 + 0.15, doorH + 0.35, 0);
+  group.add(porchLamp);
+
+  // Helper to register world-space interactive furniture inside the house
+  const toWorld = (lx, lz) => {
+    const cos = Math.cos(rotY);
+    const sin = Math.sin(rotY);
+    return {
+      x: bx + lx * cos + lz * sin,
+      z: bz - lx * sin + lz * cos,
+    };
+  };
+
+  // === INTERIOR 3D FURNITURE ===
+  // 1. Living Room Rug + Sofa + Pillows + Coffee Table + TV Unit (North-West quadrant)
+  const rug = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.03, 3.6), M.rug);
+  rug.position.set(-1.6, 0.15, -d * 0.22);
+  group.add(rug);
+
+  // L-Sofa facing the North wall TV
+  const sofaX = -1.6;
+  const sofaZ = -d * 0.22 + 1.35;
+  const sofaBase = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.45, 1.05), M.sofa);
+  sofaBase.position.set(sofaX, 0.36, sofaZ);
+  group.add(sofaBase);
+  const sofaBack = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.65, 0.24), M.sofa);
+  sofaBack.position.set(sofaX, 0.78, sofaZ + 0.42);
+  group.add(sofaBack);
+  for (const ax of [-1.48, 1.48]) {
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.55, 1.05), M.sofa);
+    arm.position.set(sofaX + ax, 0.62, sofaZ);
+    group.add(arm);
+  }
+  for (const px of [-0.9, 0.9]) {
+    const pil = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.34, 0.18), M.pillow);
+    pil.position.set(sofaX + px, 0.74, sofaZ + 0.18);
+    group.add(pil);
+  }
+
+  // Register Sofa as sittable!
+  if (interactables) {
+    const sw = toWorld(sofaX, sofaZ - 0.12);
+    interactables.push({
+      type: 'sofa',
+      x: sw.x,
+      y: baseY + 0.58,
+      z: sw.z,
+      heading: Math.PI + rotY,
+      radius: 2.3,
+      label: '[E] Koltuğa Otur',
+    });
+  }
+
+  // Coffee Table
+  const cTable = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.42, 0.85), M.woodDark);
+  cTable.position.set(sofaX, 0.34, sofaZ - 1.35);
+  group.add(cTable);
+
+  // TV Console & Smart TV against North wall (-Z)
+  const tvStand = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.55, 0.55), M.woodDark);
+  tvStand.position.set(sofaX, 0.42, -d / 2 + 0.85);
+  group.add(tvStand);
+  const tvFrame = new THREE.Mesh(new THREE.BoxGeometry(2.3, 1.32, 0.10), M.tvFrame);
+  tvFrame.position.set(sofaX, 1.55, -d / 2 + 0.68);
+  group.add(tvFrame);
+  const tvScr = new THREE.Mesh(new THREE.BoxGeometry(2.14, 1.18, 0.04), M.tvScreen);
+  tvScr.position.set(sofaX, 1.55, -d / 2 + 0.74);
+  group.add(tvScr);
+
+  // 2. Kitchen Counter + Fridge + Dining Table & 4 Chairs + Fruit Bowl (North-East / Center-East)
+  const counter = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.92, 0.85), M.counter);
+  counter.position.set(w * 0.22, 0.60, -d / 2 + 0.95);
+  group.add(counter);
+  const fridge = new THREE.Mesh(new THREE.BoxGeometry(0.95, 2.15, 0.92), M.fridge);
+  fridge.position.set(w / 2 - 1.1, 1.22, -d / 2 + 1.0);
+  group.add(fridge);
+
+  // Dining Table + Chairs + Interactive Fruit Platter
+  const dtX = w * 0.18;
+  const dtZ = d * 0.22;
+  const dTable = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.10, 1.3), M.woodDark);
+  dTable.position.set(dtX, 0.88, dtZ);
+  group.add(dTable);
+  for (const lx of [-0.88, 0.88]) {
+    for (const lz of [-0.5, 0.5]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.75, 0.09), M.woodDark);
+      leg.position.set(dtX + lx, 0.50, dtZ + lz);
+      group.add(leg);
+    }
+  }
+  for (const cz of [-0.95, 0.95]) {
+    for (const cx of [-0.55, 0.55]) {
+      const ch = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.48, 0.46), M.sofa);
+      ch.position.set(dtX + cx, 0.38, dtZ + cz);
+      group.add(ch);
+    }
+  }
+  const hBowl = new THREE.Mesh(A.bowlGeo, A.fruitBowlMat);
+  hBowl.position.set(dtX, 0.97, dtZ);
+  group.add(hBowl);
+  const hf1 = new THREE.Mesh(A.fruitGeo, A.melonMat);
+  hf1.position.set(dtX - 0.06, 1.04, dtZ);
+  group.add(hf1);
+  const hf2 = new THREE.Mesh(A.fruitGeo, A.orangeMat);
+  hf2.position.set(dtX + 0.06, 1.04, dtZ + 0.03);
+  group.add(hf2);
+  const hf3 = new THREE.Mesh(A.fruitGeo, A.pineMat);
+  hf3.position.set(dtX, 1.06, dtZ - 0.05);
+  group.add(hf3);
+  if (interactables) {
+    const fw = toWorld(dtX, dtZ);
+    interactables.push({
+      type: 'fruit_table',
+      x: fw.x,
+      y: baseY + 0.95,
+      z: fw.z,
+      radius: 2.3,
+      fruits: [hf1, hf2, hf3],
+      eatenCount: 0,
+      respawnAt: 0,
+      label: '[E] Masadan Meyve Ye',
+    });
+  }
+
+  // 3. Double Bed + Pillows + Nightstand + Lamp (South-West corner)
+  const bedX = -w / 2 + 2.2;
+  const bedZ = d / 2 - 2.3;
+  const bedFrame = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.42, 2.2), M.woodDark);
+  bedFrame.position.set(bedX, 0.35, bedZ);
+  group.add(bedFrame);
+  const mattress = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.24, 2.05), M.bedSheet);
+  mattress.position.set(bedX, 0.64, bedZ);
+  group.add(mattress);
+  const blanket = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.26, 2.08), M.blanket);
+  blanket.position.set(bedX + 0.42, 0.65, bedZ);
+  group.add(blanket);
+  const headb = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.2, 2.25), M.woodDark);
+  headb.position.set(bedX - 1.25, 0.78, bedZ);
+  group.add(headb);
+  for (const pz of [-0.52, 0.52]) {
+    const bp = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.68), M.bedSheet);
+    bp.position.set(bedX - 0.85, 0.82, bedZ + pz);
+    group.add(bp);
+  }
+  if (interactables) {
+    const bw = toWorld(bedX, bedZ);
+    interactables.push({
+      type: 'lounger',
+      x: bw.x,
+      y: baseY + 0.78,
+      z: bw.z,
+      heading: Math.PI / 2 + rotY,
+      radius: 2.5,
+      label: '[E] Yatağa Uzan',
+    });
+  }
+
+  // 4. Potted Indoor Palm & Wall Art Painting
+  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.2, 0.45, 8), M.plantPot);
+  pot.position.set(-w / 2 + 1.1, 0.38, -d / 2 + 1.1);
+  group.add(pot);
+  const bush = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.35, 7), M.plantLeaf);
+  bush.position.set(-w / 2 + 1.1, 1.18, -d / 2 + 1.1);
+  group.add(bush);
+
+  const artF = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.1, 1.6), M.artFrame);
+  artF.position.set(-w / 2 + 0.52, 2.1, 0);
+  group.add(artF);
+  const artC = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.92, 1.42), M.artCanvas);
+  artC.position.set(-w / 2 + 0.56, 2.1, 0);
+  group.add(artC);
+
+  group.position.set(bx, baseY, bz);
+  return group;
 }
