@@ -979,6 +979,12 @@ export class PlayerCar {
       this.hijackedMesh = null;
       this.hijackedType = null;
     }
+    if (this.roofAddon) {
+      this.bodyGroup.remove(this.roofAddon);
+      this.roofAddon = null;
+      this.roofSirenR = null;
+      this.roofSirenB = null;
+    }
     for (const child of this.bodyGroup.children) {
       if (child !== this.proceduralBodyGroup) child.visible = true;
     }
@@ -991,15 +997,50 @@ export class PlayerCar {
     this.vel.set(0, 0, 0);
     this.steerAngle = 0;
 
-    if (tc.vehicleType === 'challenger') {
+    if (tc.vehicleType !== 'bus') {
+      // Hijacked Challenger, Police Challenger, or Taxi Challenger: keep full high-res Challenger + interior cockpit!
       this.restoreOwnCar();
       this.setPaintColor(tc.challengerColor);
-      this.hijackedType = 'challenger';
+      this.hijackedType = tc.vehicleType;
+
+      if (tc.vehicleType === 'police') {
+        const addon = new THREE.Group();
+        this.roofSirenR = new THREE.MeshStandardMaterial({ color: 0xff2222, emissive: 0xff1111, emissiveIntensity: 3.8 });
+        this.roofSirenB = new THREE.MeshStandardMaterial({ color: 0x2266ff, emissive: 0x1155ff, emissiveIntensity: 0.3 });
+        const barR = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.14, 0.22), this.roofSirenR);
+        barR.position.set(0.30, 1.50, -0.05);
+        addon.add(barR);
+        const barB = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.14, 0.22), this.roofSirenB);
+        barB.position.set(-0.30, 1.50, -0.05);
+        addon.add(barB);
+        const pushBar = new THREE.Mesh(
+          new THREE.BoxGeometry(1.25, 0.32, 0.16),
+          new THREE.MeshStandardMaterial({ color: 0x14161c, metalness: 0.7, roughness: 0.4 })
+        );
+        pushBar.position.set(0, 0.56, 2.52);
+        addon.add(pushBar);
+        this.roofAddon = addon;
+        this.bodyGroup.add(addon);
+      } else if (tc.vehicleType === 'taxi') {
+        const addon = new THREE.Group();
+        const sign = new THREE.Mesh(
+          new THREE.BoxGeometry(0.70, 0.22, 0.26),
+          new THREE.MeshStandardMaterial({ color: 0xffe45e, emissive: 0xffc400, emissiveIntensity: 2.4 })
+        );
+        sign.position.set(0, 1.52, -0.05);
+        addon.add(sign);
+        this.roofAddon = addon;
+        this.bodyGroup.add(addon);
+      }
     } else {
-      // Hide own Challenger exterior & interior, mount cloned traffic vehicle (Taxi / Police / Bus / Sedan)!
+      // Hijacked City Bus!
       if (this.hijackedMesh) {
         this.bodyGroup.remove(this.hijackedMesh);
         this.hijackedMesh = null;
+      }
+      if (this.roofAddon) {
+        this.bodyGroup.remove(this.roofAddon);
+        this.roofAddon = null;
       }
       for (const child of this.bodyGroup.children) {
         child.visible = false;
@@ -1008,11 +1049,11 @@ export class PlayerCar {
       clone.position.set(0, 0, 0);
       clone.rotation.set(0, 0, 0);
       this.hijackedMesh = clone;
-      this.hijackedType = tc.vehicleType;
+      this.hijackedType = 'bus';
       this.bodyGroup.add(clone);
     }
 
-    // Relocate the original traffic slot far away so traffic stays populated
+    // Relocate original traffic slot far away so traffic stays populated
     tc.pos.set(tc.pos.x, 0, tc.pos.z > 0 ? -275 : 275);
     tc.group.position.copy(tc.pos);
     this.group.position.copy(this.pos);
@@ -1364,7 +1405,12 @@ export class PlayerCar {
       bm.emissiveIntensity = braking ? 18.0 : 6.0;
     }
 
-    // Nitro exhaust flames
+    // Nitro exhaust flames & hijacked police roof sirens!
+    if (this.roofSirenR && this.roofSirenB) {
+      const fl = Math.floor(performance.now() / 200) % 2 === 0;
+      this.roofSirenR.emissiveIntensity = fl ? 4.2 : 0.25;
+      this.roofSirenB.emissiveIntensity = fl ? 0.25 : 4.2;
+    }
     for (const f of this.nitroFlames) {
       f.visible = this.isNitro;
       if (this.isNitro) {

@@ -18,11 +18,15 @@ const CHALLENGER_TRAFFIC_COLORS = [
 ];
 
 class TrafficCar {
-  constructor(scene, roadCoords, vehicleType = 'sedan', colorIdx = 0) {
+  constructor(scene, roadCoords, vehicleType = 'challenger', colorIdx = 0) {
     this.roadCoords = roadCoords;
-    this.vehicleType = vehicleType; // 'challenger' | 'bus' | 'taxi' | 'sedan'
-    this.useChallenger = vehicleType === 'challenger';
-    this.challengerColor = CHALLENGER_TRAFFIC_COLORS[colorIdx % CHALLENGER_TRAFFIC_COLORS.length];
+    this.vehicleType = vehicleType; // 'challenger' | 'bus' | 'taxi' | 'police'
+    this.useChallenger = vehicleType !== 'bus'; // Everything except City Bus uses the Challenger 3D model!
+    this.challengerColor = vehicleType === 'taxi'
+      ? 0xf7b801
+      : vehicleType === 'police'
+        ? 0x111520
+        : CHALLENGER_TRAFFIC_COLORS[colorIdx % CHALLENGER_TRAFFIC_COLORS.length];
     this.wheels = [];
     this.pos = new THREE.Vector3();
     this.vel = new THREE.Vector3();
@@ -30,9 +34,11 @@ class TrafficCar {
     this.dir = Math.random() > 0.5 ? 1 : -1;
     this.baseSpeed = vehicleType === 'bus'
       ? (9 + Math.random() * 4)
-      : vehicleType === 'taxi'
-        ? (13 + Math.random() * 8)
-        : (12 + Math.random() * 10);
+      : vehicleType === 'police'
+        ? (15 + Math.random() * 7)
+        : vehicleType === 'taxi'
+          ? (13 + Math.random() * 8)
+          : (12 + Math.random() * 10);
     this.speed = this.baseSpeed;
     this.stunTimer = 0;
 
@@ -42,7 +48,6 @@ class TrafficCar {
     const spanPos = (Math.random() - 0.5) * 480;
 
     if (this.axis === 'z') {
-      // Travelling along Z; right-hand lane depends on direction
       this.pos.set(road - this.dir * laneOffset, 0, spanPos);
       this.heading = this.dir > 0 ? 0 : Math.PI;
     } else {
@@ -65,21 +70,24 @@ class TrafficCar {
   }
 
   applyChallengerModel(templateScene) {
-    // Replace simple box mesh with a cloned Dodge Challenger in a unique color (sharing geometries/textures for 60 FPS!)
+    // Replace placeholder mesh with the real Dodge Challenger 3D model + Police/Taxi markings!
     while (this.group.children.length > 0) {
       this.group.remove(this.group.children[0]);
     }
+    this.sirenRedMat = null;
+    this.sirenBlueMat = null;
+
     const clone = templateScene.clone(true);
     const wheels = [];
     clone.traverse((child) => {
       if (child.isMesh) {
-        child.castShadow = false; // keep 60 FPS with many traffic cars
+        child.castShadow = false;
         child.receiveShadow = true;
         const mat = child.material;
         if (mat && mat.name && mat.name.startsWith('CarPaint')) {
           const paint = mat.clone();
           paint.color.setHex(this.challengerColor);
-          paint.metalness = 0.72;
+          paint.metalness = this.vehicleType === 'taxi' ? 0.45 : 0.72;
           paint.roughness = 0.24;
           if ('envMapIntensity' in paint) paint.envMapIntensity = 1.5;
           child.material = paint;
@@ -91,6 +99,56 @@ class TrafficCar {
     });
     this.wheels = wheels;
     this.group.add(clone);
+
+    // Distinct Police Challenger accessories: Red/Blue Flashing Lightbar + White Side Panels + Front Push-Bar!
+    if (this.vehicleType === 'police') {
+      this.sirenRedMat = new THREE.MeshStandardMaterial({ color: 0xff2222, emissive: 0xff1111, emissiveIntensity: 3.8 });
+      this.sirenBlueMat = new THREE.MeshStandardMaterial({ color: 0x2266ff, emissive: 0x1155ff, emissiveIntensity: 0.35 });
+      const barBase = new THREE.Mesh(
+        new THREE.BoxGeometry(1.18, 0.06, 0.24),
+        new THREE.MeshStandardMaterial({ color: 0x161820, metalness: 0.6, roughness: 0.3 })
+      );
+      barBase.position.set(0, 1.43, -0.05);
+      this.group.add(barBase);
+      const barR = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.14, 0.22), this.sirenRedMat);
+      barR.position.set(0.30, 1.52, -0.05);
+      this.group.add(barR);
+      const barB = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.14, 0.22), this.sirenBlueMat);
+      barB.position.set(-0.30, 1.52, -0.05);
+      this.group.add(barB);
+
+      // White LCPD door stripes & heavy black push bumper
+      const doorWhite = new THREE.MeshStandardMaterial({ color: 0xf4f7fc, roughness: 0.35 });
+      for (const sx of [-1.01, 1.01]) {
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.34, 1.75), doorWhite);
+        stripe.position.set(sx, 0.72, -0.05);
+        this.group.add(stripe);
+      }
+      const pushBar = new THREE.Mesh(
+        new THREE.BoxGeometry(1.25, 0.32, 0.16),
+        new THREE.MeshStandardMaterial({ color: 0x14161c, metalness: 0.7, roughness: 0.4 })
+      );
+      pushBar.position.set(0, 0.56, 2.52);
+      this.group.add(pushBar);
+    }
+
+    // Distinct Taxi Challenger accessories: Glowing Yellow TAXI Roof Sign + Black/White Checker Side Stripes!
+    if (this.vehicleType === 'taxi') {
+      const taxiSign = new THREE.Mesh(
+        new THREE.BoxGeometry(0.70, 0.22, 0.26),
+        new THREE.MeshStandardMaterial({ color: 0xffe45e, emissive: 0xffc400, emissiveIntensity: 2.4 })
+      );
+      taxiSign.position.set(0, 1.53, -0.05);
+      this.group.add(taxiSign);
+
+      const checkerDark = new THREE.MeshStandardMaterial({ color: 0x16181e, roughness: 0.65 });
+      for (const sx of [-1.01, 1.01]) {
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.14, 3.1), checkerDark);
+        stripe.position.set(sx, 0.70, -0.05);
+        this.group.add(stripe);
+      }
+    }
+
     // Add driver NPC inside Challenger driver's seat!
     this.group.add(this.buildDriverNPC(0.34, 0.92, -0.05));
   }
@@ -425,16 +483,14 @@ export function createTrafficSystem(scene, roadCoords, count = 23) {
   const cars = [];
   let chalIdx = 0;
   for (let i = 0; i < count; i++) {
-    // 3 Police Cruisers + 3 City Buses + 5 Yellow Taxis + 6 Dodge Challengers + 6 Regular Sedans!
-    let vType = 'sedan';
-    if (i < 3) {
+    // 4 Police Challengers + 3 City Buses + 5 Taxi Challengers + 11 Colorful Challengers!
+    let vType = 'challenger';
+    if (i < 4) {
       vType = 'police';
-    } else if (i < 6) {
+    } else if (i < 7) {
       vType = 'bus';
-    } else if (i < 11) {
+    } else if (i < 12) {
       vType = 'taxi';
-    } else if (chalIdx < 6) {
-      vType = 'challenger';
     }
     cars.push(new TrafficCar(scene, roadCoords, vType, chalIdx));
     if (vType === 'challenger') chalIdx++;

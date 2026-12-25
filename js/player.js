@@ -392,7 +392,7 @@ export class PlayerCharacter {
             npc.hp -= 35;
             npc.hitFlash = 0.38;
             npc.aggroPlayer = true;
-            this.addWanted(npc.isKeko ? 1 : 2);
+            this.addWanted(1);
             hit = true;
             if (npc.hp <= 0) {
               npc.dead = true;
@@ -401,6 +401,53 @@ export class PlayerCharacter {
               this.money += reward;
               if (this.onNpcKill) this.onNpcKill(npc, reward);
             }
+            break;
+          }
+        }
+      }
+      // Shoot Police Officers! (Escalates wanted stars rapidly!)
+      if (!hit && world && world.policeNPCs) {
+        for (const cop of world.policeNPCs) {
+          if (cop.dead) continue;
+          if (Math.hypot(p.x - cop.pos.x, p.z - cop.pos.z) < 0.82 && p.y >= cop.baseY && p.y <= cop.baseY + 1.98) {
+            cop.hp -= 35;
+            cop.hitFlash = 0.35;
+            this.addWanted(1);
+            hit = true;
+            if (cop.hp <= 0) {
+              cop.dead = true;
+              cop.respawnTimer = 16.0;
+              this.addWanted(1);
+              if (this.onSpecialHit) this.onSpecialHit('police_down', cop);
+            } else if (this.onSpecialHit) {
+              this.onSpecialHit('police_hit', cop);
+            }
+            break;
+          }
+        }
+      }
+      // Shoot Ground Animals (Dogs & Cats)!
+      if (!hit && world && world.groundAnimals) {
+        for (const a of world.groundAnimals) {
+          if (a.downTimer > 0) continue;
+          if (Math.hypot(p.x - a.group.position.x, p.z - a.group.position.z) < 0.72 && p.y <= a.baseY + 1.1) {
+            a.downTimer = 14.0;
+            this.addWanted(1);
+            hit = true;
+            if (this.onSpecialHit) this.onSpecialHit('animal', a);
+            break;
+          }
+        }
+      }
+      // Shoot Flying Birds, Parrots & Budgies!
+      if (!hit && world && world.birds) {
+        for (const bd of world.birds) {
+          if (bd.downTimer > 0) continue;
+          if (p.distanceTo(bd.group.position) < 1.15) {
+            bd.downTimer = 12.0;
+            this.addWanted(1);
+            hit = true;
+            if (this.onSpecialHit) this.onSpecialHit('bird', bd);
             break;
           }
         }
@@ -488,12 +535,13 @@ export class PlayerCharacter {
     this.actionTimer = 2.0;
   }
 
-  addWanted(stars = 1) {
-    this.wantedLevel = Math.min(3, Math.max(this.wantedLevel, stars));
-    this.wantedTimer = 18.0;
+  addWanted(delta = 1) {
+    this.wantedLevel = Math.min(5, this.wantedLevel + delta);
+    this.wantedTimer = 22.0;
   }
 
   sendToJail(policeStationInfo) {
+    const fine = Math.max(100, this.wantedLevel * 100);
     this.sitState = null;
     this.sitTarget = null;
     this.hasGun = false;
@@ -501,11 +549,12 @@ export class PlayerCharacter {
     this.wantedLevel = 0;
     this.wantedTimer = 0;
     this.inJail = true;
-    this.jailTimer = 5.5;
+    this.jailTimer = 6.0;
     this.jailExitPos = policeStationInfo.exitPos.clone();
     this.pos.copy(policeStationInfo.jailPos);
     this.vel.set(0, 0, 0);
-    this.money = Math.max(0, this.money - 100);
+    this.money = Math.max(0, this.money - fine);
+    return fine;
   }
 
   throwPunch(aimYaw, world) {

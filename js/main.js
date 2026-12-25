@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { buildWorld } from './world.js?v=36';
-import { PlayerCar } from './car.js?v=36';
-import { createTrafficSystem } from './traffic.js?v=35';
-import { PlayerCharacter } from './player.js?v=36';
+import { buildWorld } from './world.js?v=37';
+import { PlayerCar } from './car.js?v=37';
+import { createTrafficSystem } from './traffic.js?v=37';
+import { PlayerCharacter } from './player.js?v=37';
 import { CarAudio } from './audio.js?v=32';
 import { GameHUD } from './hud.js?v=35';
 import { FallbackCanvasRenderer } from './fallback2d.js';
@@ -151,6 +151,18 @@ player.onNpcKill = (npc, reward) => {
   );
 };
 
+player.onSpecialHit = (kind) => {
+  if (kind === 'police_down') {
+    showActionToast(`🚨 Polis memurunu vurdun! Takviye polisler geliyor! (${'★'.repeat(player.wantedLevel)})`, 2.8);
+  } else if (kind === 'police_hit') {
+    showActionToast(`🚨 Polise ateş ettin! (${'★'.repeat(player.wantedLevel)})`, 2.0);
+  } else if (kind === 'animal') {
+    showActionToast(`🚨 Hayvana ateş ettin! Polis peşinde! (${'★'.repeat(player.wantedLevel)})`, 2.2);
+  } else if (kind === 'bird') {
+    showActionToast(`🐦 Kuşu vurdun! (${'★'.repeat(player.wantedLevel)})`, 2.0);
+  }
+};
+
 function onWorldEvent(type, payload) {
   if (type === 'player_punched') {
     player.health = Math.max(0, player.health - 8);
@@ -170,9 +182,17 @@ function onWorldEvent(type, payload) {
   } else if (type === 'npc_arrested') {
     showActionToast('🚓 Polis kavga eden bir kekoyu yakalayıp Polis Merkezi\'nde hapse attı!', 3.2);
   } else if (type === 'player_arrested') {
-    player.sendToJail(payload);
+    // If arrested while driving slowly, pull player out of car into jail cell!
+    if (!isOnFoot) {
+      if (car.speedKmh > 14) return; // Fast car escapes arrest!
+      car.vel.set(0, 0, 0);
+      car.setCockpitView(false);
+      player.enterOnFoot(car);
+      isOnFoot = true;
+    }
+    const fine = player.sendToJail(payload);
     if (crosshairEl) crosshairEl.classList.add('hidden');
-    showActionToast('🚨 YAKALANDIN (BUSTED)! Polis seni hapse attı (-$100 kefalet, 5 sn)', 4.5);
+    showActionToast(`🚨 YAKALANDIN (BUSTED)! Polis seni hapse attı (-$${fine} kefalet, 6 sn)`, 4.5);
   }
 }
 
@@ -1031,7 +1051,8 @@ function animate() {
       audio.update(car);
       hud.update(dt, car, world, traffic.cars);
       if (interactPrompt) interactPrompt.classList.add('hidden');
-      world.update(elapsed, car.pos, null, onWorldEvent);
+      // Pass player ref while driving too so police chase & arrest you if you stop while wanted!
+      world.update(elapsed, car.pos, player, onWorldEvent);
     }
   } else {
     traffic.update(dt, car.pos);

@@ -966,15 +966,19 @@ export function buildWorld(scene) {
     streetNPCs.push(npc);
   }
 
-  // 6 Uniformed Police Officers patrolling & intervening in street fights / chasing wanted player!
+  // 10 Uniformed Police Officers (more units join the chase as Wanted Stars climb from 1★ to 5★!)
   const policeNPCs = [];
   const policeSpots = [
     [283, 160],  // Ocean Drive patrol near spawn
     [283, 74],   // Ocean Drive Mid patrol
+    [283, -15],  // Ocean Drive North
     [154, 135],  // Police Station entrance guard
-    [154, 146],  // Police Station patrol
+    [154, 146],  // Police Station patrol 2
+    [154, 124],  // Police Station reinforcement 3
     [44, 38],    // Palm Plaza patrol
-    [192, 134],  // Midtown patrol
+    [192, 134],  // Midtown East
+    [192, 48],   // Midtown Central
+    [102, 132],  // Central South
   ];
   for (let i = 0; i < policeSpots.length; i++) {
     const cop = createPoliceOfficer(policeSpots[i][0], policeSpots[i][1], i, rand);
@@ -1166,8 +1170,15 @@ export function buildWorld(scene) {
       tl.redMat.emissiveIntensity = isRed ? 3.2 : 0.12;
     }
 
-    // Animate Flying Birds (gliding circles + flapping wings!)
+    // Animate Flying Birds, Parrots & Budgies (with shot-down recovery!)
     for (const b of birds) {
+      if (b.downTimer > 0) {
+        b.downTimer -= 0.016;
+        b.group.position.y = Math.max(0.18, b.group.position.y - 9.0 * 0.016);
+        b.group.rotation.z = Math.PI / 2;
+        if (b.downTimer <= 0) b.group.rotation.z = 0;
+        continue;
+      }
       const ang = time * b.speed + b.phase;
       const nx = b.cx + Math.cos(ang) * b.radius;
       const nz = b.cz + Math.sin(ang) * b.radius;
@@ -1178,8 +1189,15 @@ export function buildWorld(scene) {
       b.wingR.rotation.z = -flap;
     }
 
-    // Animate Walking Dogs & Cats (patrol loop + happy bounce & fast tail wag when petted!)
+    // Animate Walking Dogs & Cats (patrol loop + happy bounce + shot recovery!)
     for (const a of groundAnimals) {
+      if (a.downTimer > 0) {
+        a.downTimer -= 0.016;
+        a.group.rotation.z += (Math.PI / 2 - a.group.rotation.z) * 0.2;
+        a.group.position.y = a.baseY + 0.12;
+        if (a.downTimer <= 0) a.group.rotation.z = 0;
+        continue;
+      }
       if (a.happyTimer > 0) {
         a.happyTimer = Math.max(0, a.happyTimer - 0.016);
         const bounce = Math.abs(Math.sin(time * 9.5)) * 0.16;
@@ -1380,8 +1398,25 @@ export function buildWorld(scene) {
       }
     }
 
-    // === POLICE OFFICERS AI: INTERVENE IN FIGHTS, ARREST CRIMINALS TO JAIL & CHASE WANTED PLAYER ===
-    for (const cop of policeNPCs) {
+    // === POLICE OFFICERS AI: SCALES WITH 1★..5★ WANTED STARS, REINFORCEMENTS & ARRESTING PLAYER (ON FOOT OR SLOW CAR)! ===
+    const wanted = playerRef ? (playerRef.wantedLevel || 0) : 0;
+    const maxChasers = Math.min(policeNPCs.length, wanted * 2); // 1★=2 cops, 2★=4, 3★=6, 4★=8, 5★=10 cops!
+    let activeChasers = 0;
+
+    for (let idx = 0; idx < policeNPCs.length; idx++) {
+      const cop = policeNPCs[idx];
+      if (cop.dead) {
+        cop.respawnTimer -= 0.016;
+        cop.group.rotation.x += (Math.PI / 2 - cop.group.rotation.x) * 0.16;
+        if (cop.respawnTimer <= 0) {
+          cop.dead = false;
+          cop.hp = 100;
+          cop.group.rotation.x = 0;
+          cop.pos.set(cop.homeX, cop.baseY, cop.homeZ);
+          cop.group.position.copy(cop.pos);
+        }
+        continue;
+      }
       if (cop.ragdollTimer > 0) {
         cop.ragdollTimer -= 0.016;
         if (cop.ragdollVel) {
@@ -1408,22 +1443,43 @@ export function buildWorld(scene) {
         continue;
       }
       if (cop.arrestCooldown > 0) cop.arrestCooldown -= 0.016;
-      const pWanted = playerRef && playerRef.active && playerRef.wantedLevel > 0 && !playerRef.inJail && !playerRef.isSwimming;
-      const distPlayer = pWanted ? Math.hypot(playerRef.pos.x - cop.pos.x, playerRef.pos.z - cop.pos.z) : 999;
+      if (cop.hitFlash > 0) {
+        cop.hitFlash -= 0.016;
+        cop.group.rotation.x = -0.22 * Math.min(1, cop.hitFlash * 4);
+      } else {
+        cop.group.rotation.x *= 0.85;
+      }
 
-      // Priority 1: Chase & arrest Wanted Player!
-      if (pWanted && distPlayer < 55) {
-        const dx = playerRef.pos.x - cop.pos.x;
-        const dz = playerRef.pos.z - cop.pos.z;
-        cop.group.rotation.y = Math.atan2(dx, dz);
-        if (distPlayer > 1.75) {
-          const spd = 4.6 * 0.016;
-          cop.pos.x += (dx / distPlayer) * spd;
-          cop.pos.z += (dz / distPlayer) * spd;
+      const targetPos = playerRef && playerRef.active ? playerRef.pos : carPos;
+      const pCanBeArrested = wanted > 0 && playerRef && !playerRef.inJail && !(playerRef.active && playerRef.isSwimming);
+      const distPlayer = pCanBeArrested ? Math.hypot(targetPos.x - cop.pos.x, targetPos.z - cop.pos.z) : 999;
+
+      // Priority 1: Wanted Player Chase & Reinforcements!
+      if (pCanBeArrested && activeChasers < maxChasers) {
+        activeChasers++;
+        // Reinforce nearby if cop is too far away at 2★+ so more police visibly swarm you!
+        if (wanted >= 2 && distPlayer > 68) {
+          const ang = (idx * 1.37) % (Math.PI * 2);
+          cop.pos.set(
+            THREE.MathUtils.clamp(targetPos.x + Math.cos(ang) * 34, -260, 290),
+            cop.baseY,
+            THREE.MathUtils.clamp(targetPos.z + Math.sin(ang) * 34, -260, 260)
+          );
           cop.group.position.copy(cop.pos);
-          const sw = Math.sin(time * 12 + cop.phase) * 0.65;
+        }
+        const dx = targetPos.x - cop.pos.x;
+        const dz = targetPos.z - cop.pos.z;
+        const dNow = Math.hypot(dx, dz) || 1;
+        cop.group.rotation.y = Math.atan2(dx, dz);
+        const arrestDist = playerRef.active ? 1.85 : 3.2;
+        if (dNow > arrestDist) {
+          const chaseSpd = (4.3 + wanted * 0.42) * 0.016;
+          cop.pos.x += (dx / dNow) * chaseSpd;
+          cop.pos.z += (dz / dNow) * chaseSpd;
+          cop.group.position.copy(cop.pos);
+          const sw = Math.sin(time * 13 + cop.phase) * 0.68;
           cop.legL.rotation.x = sw; cop.legR.rotation.x = -sw;
-          cop.armL.rotation.x = -sw * 0.8; cop.armR.rotation.x = -1.2;
+          cop.armL.rotation.x = -sw * 0.8; cop.armR.rotation.x = -1.25;
         } else if (cop.arrestCooldown <= 0) {
           cop.arrestCooldown = 6.0;
           if (onWorldEvent) onWorldEvent('player_arrested', policeStationInfo);
@@ -1557,6 +1613,7 @@ export function buildWorld(scene) {
     mapBuildings,
     interactables,
     groundAnimals,
+    birds,
     streetNPCs,
     policeNPCs,
     policeStationInfo,
@@ -3030,5 +3087,9 @@ function createPoliceOfficer(x, z, idx, rand) {
     pos, homeX: x, homeZ: z, baseY,
     phase: rand() * Math.PI * 2,
     arrestCooldown: 0,
+    hp: 100,
+    dead: false,
+    respawnTimer: 0,
+    hitFlash: 0,
   };
 }
