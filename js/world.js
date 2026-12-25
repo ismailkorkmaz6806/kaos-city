@@ -966,19 +966,19 @@ export function buildWorld(scene) {
     streetNPCs.push(npc);
   }
 
-  // 10 Uniformed Police Officers (more units join the chase as Wanted Stars climb from 1★ to 5★!)
+  // 10 Uniformed Police Officers walking sidewalks visibly (1★=1 nearest cop, scaling up smoothly to 5★!)
   const policeNPCs = [];
   const policeSpots = [
-    [283, 160],  // Ocean Drive patrol near spawn
-    [283, 74],   // Ocean Drive Mid patrol
-    [283, -15],  // Ocean Drive North
+    [283, 152],  // Ocean Drive sidewalk right near spawn!
+    [283, 108],  // Ocean Drive sidewalk south-mid
+    [283, 45],   // Ocean Drive sidewalk mid
+    [283, -25],  // Ocean Drive sidewalk north
+    [296, 132],  // Beach boardwalk patrol!
     [154, 135],  // Police Station entrance guard
-    [154, 146],  // Police Station patrol 2
-    [154, 124],  // Police Station reinforcement 3
-    [44, 38],    // Palm Plaza patrol
-    [192, 134],  // Midtown East
-    [192, 48],   // Midtown Central
-    [102, 132],  // Central South
+    [154, 148],  // Police Station patrol 2
+    [44, 38],    // Palm Plaza park patrol
+    [192, 134],  // Midtown East sidewalk
+    [102, 132],  // Central South sidewalk
   ];
   for (let i = 0; i < policeSpots.length; i++) {
     const cop = createPoliceOfficer(policeSpots[i][0], policeSpots[i][1], i, rand);
@@ -1355,10 +1355,26 @@ export function buildWorld(scene) {
       }
     }
 
-    // === POLICE OFFICERS AI: SCALES WITH 1★..5★ WANTED STARS, REINFORCEMENTS & ARRESTING PLAYER (ON FOOT OR SLOW CAR)! ===
+    // === POLICE OFFICERS AI: SORT BY NEAREST FIRST, SCALE CLEANLY WITH 1★..5★ (1★=1 cop, 2★=2, 3★=4, 4★=6, 5★=10)! ===
     const wanted = playerRef ? (playerRef.wantedLevel || 0) : 0;
-    const maxChasers = Math.min(policeNPCs.length, wanted * 2); // 1★=2 cops, 2★=4, 3★=6, 4★=8, 5★=10 cops!
-    let activeChasers = 0;
+    const chaserLimits = [0, 1, 2, 4, 6, 10];
+    const maxChasers = chaserLimits[Math.min(5, wanted)] || 0;
+    const targetPos = playerRef && playerRef.active ? playerRef.pos : carPos;
+    const pCanBeArrested = wanted > 0 && playerRef && !playerRef.inJail && !(playerRef.active && playerRef.isSwimming);
+
+    // Pick only the NEAREST living officers up to maxChasers so 1★ never spawns a swarm!
+    const chasingSet = new Set();
+    if (pCanBeArrested && maxChasers > 0) {
+      const sortedCops = policeNPCs
+        .filter((c) => !c.dead && !(c.ragdollTimer > 0))
+        .sort((a, b) =>
+          Math.hypot(a.pos.x - targetPos.x, a.pos.z - targetPos.z) -
+          Math.hypot(b.pos.x - targetPos.x, b.pos.z - targetPos.z)
+        );
+      for (let k = 0; k < Math.min(maxChasers, sortedCops.length); k++) {
+        chasingSet.add(sortedCops[k]);
+      }
+    }
 
     for (let idx = 0; idx < policeNPCs.length; idx++) {
       const cop = policeNPCs[idx];
@@ -1418,29 +1434,15 @@ export function buildWorld(scene) {
         cop.group.rotation.x *= 0.85;
       }
 
-      const targetPos = playerRef && playerRef.active ? playerRef.pos : carPos;
-      const pCanBeArrested = wanted > 0 && playerRef && !playerRef.inJail && !(playerRef.active && playerRef.isSwimming);
-      const distPlayer = pCanBeArrested ? Math.hypot(targetPos.x - cop.pos.x, targetPos.z - cop.pos.z) : 999;
-
-      // Priority 1: Wanted Player Chase, Police Gunfire (2★+) & Arrest!
-      if (pCanBeArrested && activeChasers < maxChasers) {
-        activeChasers++;
-        if (wanted >= 2 && distPlayer > 68) {
-          const ang = (idx * 1.37) % (Math.PI * 2);
-          cop.pos.set(
-            THREE.MathUtils.clamp(targetPos.x + Math.cos(ang) * 34, -260, 290),
-            cop.baseY,
-            THREE.MathUtils.clamp(targetPos.z + Math.sin(ang) * 34, -260, 260)
-          );
-          cop.group.position.copy(cop.pos);
-        }
+      // Priority 1: Chase, Shoot (2★+) & Arrest Wanted Player!
+      if (chasingSet.has(cop)) {
         const dx = targetPos.x - cop.pos.x;
         const dz = targetPos.z - cop.pos.z;
         const dNow = Math.hypot(dx, dz) || 1;
         cop.group.rotation.y = Math.atan2(dx, dz);
         if (cop.gunMesh) cop.gunMesh.visible = true;
 
-        // Shoot at wanted player when at medium range (2★+ or any armed chase!)
+        // Shoot at wanted player at medium range (2★+)
         if (wanted >= 2 && dNow > 4.5 && dNow < 26 && cop.fireCooldown <= 0) {
           cop.fireCooldown = Math.max(0.85, 2.1 - wanted * 0.22);
           cop.flashTimer = 0.08;
@@ -1451,7 +1453,7 @@ export function buildWorld(scene) {
 
         const arrestDist = playerRef.active ? 1.85 : 3.2;
         if (dNow > arrestDist) {
-          const chaseSpd = (4.3 + wanted * 0.42) * 0.016;
+          const chaseSpd = (4.4 + wanted * 0.42) * 0.016;
           cop.pos.x += (dx / dNow) * chaseSpd;
           cop.pos.z += (dz / dNow) * chaseSpd;
           cop.group.position.copy(cop.pos);
@@ -1506,16 +1508,16 @@ export function buildWorld(scene) {
         continue;
       }
 
-      // Patrol calmly
-      const ang = time * 0.25 + cop.phase;
-      const nx = cop.homeX + Math.sin(ang) * 5.0;
-      const nz = cop.homeZ + Math.cos(ang * 0.6) * 4.0;
+      // Patrol calmly along sidewalks so walking officers are always visible on foot!
+      const ang = time * 0.22 + cop.phase;
+      const nx = cop.homeX + Math.sin(ang * 0.4) * 1.5;
+      const nz = cop.homeZ + Math.sin(ang) * 14.0;
       const dx = nx - cop.pos.x;
       const dz = nz - cop.pos.z;
       cop.pos.set(nx, cop.baseY, nz);
       cop.group.position.copy(cop.pos);
       if (Math.abs(dx) + Math.abs(dz) > 0.0005) cop.group.rotation.y = Math.atan2(dx, dz);
-      const sw = Math.sin(time * 6 + cop.phase) * 0.42;
+      const sw = Math.sin(time * 6 + cop.phase) * 0.45;
       cop.legL.rotation.x = sw; cop.legR.rotation.x = -sw;
       cop.armL.rotation.x = -sw * 0.6; cop.armR.rotation.x = sw * 0.6;
     }
@@ -1587,6 +1589,34 @@ export function buildWorld(scene) {
     return npc;
   }
 
+  function deployOfficerFromCruiser(x, z, heading, count = 1) {
+    // Reposition farthest idle officer (or spawn one up to 14 cap) right outside the stopped police cruiser door!
+    const leftX = Math.cos(heading);
+    const leftZ = -Math.sin(heading);
+    for (let k = 0; k < count; k++) {
+      const side = k === 0 ? 1 : -1;
+      const sx = x + leftX * (2.2 * side);
+      const sz = z + leftZ * (2.2 * side);
+      // Reuse the farthest idle officer to keep FPS locked at 60!
+      let chosen = null;
+      let maxD = -1;
+      for (const cop of policeNPCs) {
+        if (cop.dead) continue;
+        const d = Math.hypot(cop.pos.x - x, cop.pos.z - z);
+        if (d > maxD) {
+          maxD = d;
+          chosen = cop;
+        }
+      }
+      if (chosen) {
+        chosen.pos.set(sx, chosen.baseY, sz);
+        chosen.group.position.copy(chosen.pos);
+        chosen.ragdollTimer = 0;
+        chosen.group.rotation.x = 0;
+      }
+    }
+  }
+
   return {
     colliders,
     ramps,
@@ -1600,6 +1630,7 @@ export function buildWorld(scene) {
     policeStationInfo,
     launchNPC,
     spawnEjectedDriver,
+    deployOfficerFromCruiser,
     waterLevel: -0.18,
     setTimeOfDay,
     update,

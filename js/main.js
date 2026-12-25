@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { buildWorld } from './world.js?v=39';
+import { buildWorld } from './world.js?v=40';
 import { PlayerCar } from './car.js?v=39';
-import { createTrafficSystem } from './traffic.js?v=38';
+import { createTrafficSystem } from './traffic.js?v=40';
 import { PlayerCharacter } from './player.js?v=39';
 import { CarAudio } from './audio.js?v=32';
 import { GameHUD } from './hud.js?v=38';
@@ -162,6 +162,17 @@ player.onSpecialHit = (kind) => {
     showActionToast(`🐦 Kuşu vurdun! (${'★'.repeat(player.wantedLevel)})`, 2.0);
   }
 };
+
+function handlePoliceDeploy(cruiser, wantedLevel) {
+  const count = wantedLevel >= 3 ? 2 : 1;
+  world.deployOfficerFromCruiser(cruiser.pos.x, cruiser.pos.z, cruiser.heading, count);
+  showActionToast(
+    count > 1
+      ? '🚓 Polis arabası durdu, 2 polis memuru arabadan inip peşine düştü!'
+      : '🚓 Polis arabası durdu, polis memuru seni yakalamak için indi!',
+    2.4
+  );
+}
 
 function onWorldEvent(type, payload) {
   if (type === 'player_punched') {
@@ -993,7 +1004,7 @@ function animate() {
       car.rpm = Math.max(0.08, car.rpm * Math.exp(-4 * dt));
       car.speedKmh = 0;
       car.updateSmoke(dt);
-      traffic.update(dt, player.pos, player.wantedLevel);
+      traffic.update(dt, player.pos, player.wantedLevel, handlePoliceDeploy);
       audio.update(car);
       hud.update(dt, {
         pos: player.pos,
@@ -1104,7 +1115,7 @@ function animate() {
       car.wantedLevel = player.wantedLevel;
       car.isOnFoot = false;
       player.updateBullets(dt, world, traffic.cars);
-      traffic.update(dt, car.pos, player.wantedLevel);
+      traffic.update(dt, car.pos, player.wantedLevel, handlePoliceDeploy);
       audio.update(car);
       hud.update(dt, car, world, traffic.cars);
       if (interactPrompt) interactPrompt.classList.add('hidden');

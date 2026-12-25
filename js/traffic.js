@@ -149,8 +149,12 @@ class TrafficCar {
       }
     }
 
-    // Add driver NPC inside Challenger driver's seat!
-    this.group.add(this.buildDriverNPC(0.34, 0.92, -0.05));
+    // Add Uniformed Police Officer inside Police Cruiser, or regular driver in other cars!
+    if (this.vehicleType === 'police') {
+      this.group.add(this.buildPoliceDriverNPC(0.34, 0.92, -0.05));
+    } else {
+      this.group.add(this.buildDriverNPC(0.34, 0.92, -0.05));
+    }
   }
 
   buildMesh() {
@@ -393,9 +397,37 @@ class TrafficCar {
       }
     }
 
-    // Officer inside cruiser
-    group.add(this.buildDriverNPC(0.34, 1.12, 0.15));
+    // Officer inside cruiser (uniformed with police cap!)
+    group.add(this.buildPoliceDriverNPC(0.34, 1.12, 0.15));
     return group;
+  }
+
+  buildPoliceDriverNPC(x, y, z) {
+    const npc = new THREE.Group();
+    const skin = new THREE.MeshStandardMaterial({ color: 0xdfb18c, roughness: 0.75 });
+    const navy = new THREE.MeshStandardMaterial({ color: 0x15274a, roughness: 0.72 });
+    const dark = new THREE.MeshStandardMaterial({ color: 0x12141a, roughness: 0.5 });
+    const badgeMat = new THREE.MeshStandardMaterial({ color: 0xffd040, metalness: 0.9, roughness: 0.2 });
+
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.36, 0.22), navy);
+    torso.position.y = -0.14;
+    npc.add(torso);
+    const badge = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.03), badgeMat);
+    badge.position.set(0.09, -0.08, 0.12);
+    npc.add(badge);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.135, 8, 8), skin);
+    head.position.y = 0.16;
+    npc.add(head);
+    // Police cap + visor clearly visible through windshield!
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.14, 0.095, 10), navy);
+    cap.position.y = 0.27;
+    npc.add(cap);
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.022, 0.11), dark);
+    visor.position.set(0, 0.23, 0.12);
+    npc.add(visor);
+
+    npc.position.set(x, y, z);
+    return npc;
   }
 
   buildDriverNPC(x, y, z) {
@@ -428,7 +460,7 @@ class TrafficCar {
     this.stunTimer = 1.6;
   }
 
-  update(dt, playerPos, wantedLevel = 0) {
+  update(dt, playerPos, wantedLevel = 0, allowPoliceChase = false, onPoliceDeploy = null) {
     if (this.stunTimer > 0) {
       this.stunTimer -= dt;
       this.pos.x += this.vel.x * dt;
@@ -442,18 +474,30 @@ class TrafficCar {
     const dz = playerPos.z - this.pos.z;
     const dist = Math.hypot(dx, dz) || 1;
 
-    // ACTIVE POLICE CRUISER PURSUIT when player has Wanted Stars (1★..5★)!
-    if (this.vehicleType === 'police' && wantedLevel > 0) {
+    if (this.deployCooldown > 0) this.deployCooldown -= dt;
+
+    // ACTIVE POLICE CRUISER PURSUIT: chases player, then BRAKES & DISMOUNTS OFFICER ON FOOT to arrest!
+    if (this.vehicleType === 'police' && wantedLevel > 0 && allowPoliceChase) {
       const desiredHeading = Math.atan2(dx, dz);
       let diff = desiredHeading - this.heading;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
-      this.heading += THREE.MathUtils.clamp(diff, -2.4 * dt, 2.4 * dt);
+      this.heading += THREE.MathUtils.clamp(diff, -2.5 * dt, 2.5 * dt);
 
       const fwdX = Math.sin(this.heading);
       const fwdZ = Math.cos(this.heading);
-      const chaseSpeed = dist < 8.5 ? 6.0 : (19 + wantedLevel * 3.4);
-      this.speed += (chaseSpeed - this.speed) * Math.min(1, 3.5 * dt);
+
+      // When close (< 12m), slam brakes and deploy police officer(s) out of the cruiser on foot!
+      if (dist < 12.0) {
+        this.speed *= Math.exp(-7.5 * dt);
+        if (!this.deployCooldown || this.deployCooldown <= 0) {
+          this.deployCooldown = 14.0;
+          if (onPoliceDeploy) onPoliceDeploy(this, wantedLevel);
+        }
+      } else {
+        const chaseSpeed = 18 + wantedLevel * 3.2;
+        this.speed += (chaseSpeed - this.speed) * Math.min(1, 3.5 * dt);
+      }
 
       this.vel.set(fwdX * this.speed, 0, fwdZ * this.speed);
       this.pos.x = THREE.MathUtils.clamp(this.pos.x + this.vel.x * dt, -280, 295);
@@ -545,9 +589,17 @@ export function createTrafficSystem(scene, roadCoords, count = 23) {
 
   return {
     cars,
-    update(dt, playerPos, wantedLevel = 0) {
+    update(dt, playerPos, wantedLevel = 0, onPoliceDeploy = null) {
+      // Scale how many police cruisers chase based on Wanted Stars (1★=1 cruiser, 2★=1, 3★=2, 4★=3, 5★=4)
+      const maxCruisers = wantedLevel === 0 ? 0 : wantedLevel <= 2 ? 1 : Math.min(4, wantedLevel - 1);
+      const policeList = cars
+        .filter((c) => c.vehicleType === 'police')
+        .sort((a, b) => Math.hypot(a.pos.x - playerPos.x, a.pos.z - playerPos.z) - Math.hypot(b.pos.x - playerPos.x, b.pos.z - playerPos.z));
+      const allowedSet = new Set(policeList.slice(0, maxCruisers));
+
       for (const c of cars) {
-        c.update(dt, playerPos, wantedLevel);
+        const allowChase = allowedSet.has(c);
+        c.update(dt, playerPos, wantedLevel, allowChase, onPoliceDeploy);
       }
     },
   };
